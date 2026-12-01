@@ -18,7 +18,6 @@ import com.concursos.plataforma.repository.EvaluationRepository;
 import com.concursos.plataforma.repository.JudgeAssignmentRepository;
 import com.concursos.plataforma.repository.RubricCriterionRepository;
 import com.concursos.plataforma.repository.SubmissionRepository;
-import java.text.Normalizer;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -353,16 +352,6 @@ public class CompetitionService {
         return assignments.findBySubmission(submission);
     }
 
-    /** Cantidad de jurados asignados por proyecto, indexada por id de proyecto. */
-    @Transactional(readOnly = true)
-    public Map<Long, Long> judgeCounts(List<Submission> list) {
-        Map<Long, Long> counts = new HashMap<>();
-        for (Submission submission : list) {
-            counts.put(submission.getId(), (long) assignments.findBySubmission(submission).size());
-        }
-        return counts;
-    }
-
     /** Ids de los jurados asignados a cada proyecto (para la pantalla de asignación). */
     @Transactional(readOnly = true)
     public Map<Long, List<Long>> assignedJudgeIds(List<Submission> list) {
@@ -483,15 +472,10 @@ public class CompetitionService {
         }
         String grade = submission.getInstitutionGrade();
         String institution = judge.getInstitution().getName();
-        if (grade != null && institution != null && simplify(grade).contains(simplify(institution))) {
+        if (grade != null && institution != null && Textos.simplificar(grade).contains(Textos.simplificar(institution))) {
             return "el proyecto es de su misma institución";
         }
         return null;
-    }
-
-    /** "Colegio Santa Rosa" y "colegio santa rosa" cuentan igual; también sin tildes. */
-    private static String simplify(String text) {
-        return Normalizer.normalize(text, Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase().trim();
     }
 
     private Long[] parsePair(String pair) {

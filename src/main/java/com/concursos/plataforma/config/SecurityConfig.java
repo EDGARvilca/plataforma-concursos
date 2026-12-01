@@ -61,7 +61,8 @@ public class SecurityConfig {
                                 "/api/autenticacion/restablecer", "/api/autenticacion/restablecer/validar",
                                 "/api/autenticacion/invitacion/*", "/api/autenticacion/unirse",
                                 "/api/autenticacion/confirmar-correo", "/api/autenticacion/reenviar-confirmacion",
-                                "/api/autenticacion/configuracion").permitAll()
+                                "/api/autenticacion/configuracion", "/api/autenticacion/activacion",
+                                "/api/autenticacion/activar").permitAll()
                         // Render pregunta aquí si la app está viva; no muestra ningún detalle interno
                         .requestMatchers("/actuator/health").permitAll()
                         .requestMatchers("/actuator/**").denyAll()

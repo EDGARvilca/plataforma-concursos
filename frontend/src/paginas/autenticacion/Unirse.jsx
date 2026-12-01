@@ -2,30 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../servicios/api.js'
 import Mensaje from '../../componentes/Mensaje.jsx'
-import Logo from '../../componentes/Logo.jsx'
-import PanelHistoria from './PanelHistoria.jsx'
+import MarcoAcceso from './MarcoAcceso.jsx'
 import CamposApoderado from '../../componentes/CamposApoderado.jsx'
 import { formatearFecha } from '../../utilidades/formato.js'
-
-/** Marco de las pantallas de acceso: panel verde a la izquierda y tarjeta a la derecha. */
-function MarcoAcceso({ children }) {
-  return (
-    <div className="container-fluid pagina-acceso">
-      <div className="row min-vh-100">
-        <PanelHistoria />
-        <section className="col-lg-5 d-flex align-items-center justify-content-center p-3">
-          <div className="card tarjeta-acceso w-100">
-            <div className="card-body p-4 p-md-5">
-              <div className="d-lg-none text-center mb-4"><Logo tamano={56} /></div>
-              {children}
-              <div className="text-center mt-3"><Link to="/ingreso" className="small">← Ya tengo cuenta, iniciar sesión</Link></div>
-            </div>
-          </div>
-        </section>
-      </div>
-    </div>
-  )
-}
 
 /** Paso 1: escribir el código (si no vino en el enlace). */
 function PedirCodigo() {
@@ -182,6 +161,7 @@ export default function Unirse() {
       <span className="etiqueta-seccion">Inscripción de participantes</span>
       <h1 className="h2">Unirme a un concurso</h1>
       {contenido}
+      <div className="text-center mt-3"><Link to="/ingreso" className="small">← Ya tengo cuenta, iniciar sesión</Link></div>
     </MarcoAcceso>
   )
 }

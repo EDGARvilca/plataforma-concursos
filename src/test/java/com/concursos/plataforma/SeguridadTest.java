@@ -50,6 +50,8 @@ class SeguridadTest {
     @WithMockUser(username = "organizador@demo.pe", roles = "ORGANIZER")
     void unOrganizadorNoAdministraUsuariosNiAbreLaConsolaDeBase() throws Exception {
         mvc.perform(get("/api/administracion/usuarios")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/administracion/usuarios/invitar").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nombre\":\"X Y Z\",\"correo\":\"x@y.pe\",\"rol\":\"ADMIN\"}")).andExpect(status().isForbidden());
         mvc.perform(get("/api/administracion/historial")).andExpect(status().isForbidden());
         mvc.perform(get("/h2-console")).andExpect(status().isForbidden());
     }
@@ -66,5 +68,7 @@ class SeguridadTest {
         mvc.perform(get("/api/autenticacion/configuracion")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.cuentasDemo").value(true));
         mvc.perform(get("/actuator/env")).andExpect(status().isUnauthorized());
+        // El enlace de activación es público; con un token inventado responde que no es válido (400), no 401
+        mvc.perform(get("/api/autenticacion/activacion").param("token", "inventado")).andExpect(status().isBadRequest());
     }
 }

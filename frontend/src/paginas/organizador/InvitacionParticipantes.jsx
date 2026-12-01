@@ -3,6 +3,8 @@ import { api, MODO_LOCAL } from '../../servicios/api.js'
 import Mensaje from '../../componentes/Mensaje.jsx'
 import Insignia from '../../componentes/Insignia.jsx'
 import CodigoQR from '../../componentes/CodigoQR.jsx'
+import ImportarLista from '../../componentes/ImportarLista.jsx'
+import AvisoEnlaceDemo from '../../componentes/AvisoEnlaceDemo.jsx'
 import { useCarga } from '../../componentes/useCarga.js'
 import { useMostrarMas } from '../../componentes/useMostrarMas.jsx'
 import { formatearFecha, formatearFechaHora } from '../../utilidades/formato.js'
@@ -83,13 +85,39 @@ function FormularioCondiciones({ inicial, textoBoton, aviso, alGuardar, alCancel
 }
 
 /** Fila de un inscrito, con la opción de retirarlo (y su proyecto) del concurso. */
-function FilaInscrito({ persona, alRetirar }) {
+/** Invitar a una persona por correo: si no tiene cuenta, le llega el enlace para crear su contraseña. */
+function InvitarPorCorreo({ alInvitar }) {
+  const [datos, setDatos] = useState({ nombre: '', correo: '' })
+  return (
+    <form className="row g-2 align-items-end mb-3" onSubmit={async (evento) => {
+      evento.preventDefault()
+      if (await alInvitar(datos)) setDatos({ nombre: '', correo: '' })
+    }}>
+      <div className="col-sm-5">
+        <label className="form-label small" htmlFor="invitado-nombre">Nombre completo</label>
+        <input id="invitado-nombre" className="form-control" required minLength={3} maxLength={120}
+               value={datos.nombre} onChange={(e) => setDatos({ ...datos, nombre: e.target.value })} />
+      </div>
+      <div className="col-sm-5">
+        <label className="form-label small" htmlFor="invitado-correo">Correo</label>
+        <input id="invitado-correo" type="email" className="form-control" required
+               value={datos.correo} onChange={(e) => setDatos({ ...datos, correo: e.target.value })} />
+      </div>
+      <div className="col-sm-2">
+        <button className="btn btn-primary w-100" type="submit">Invitar</button>
+      </div>
+    </form>
+  )
+}
+
+function FilaInscrito({ persona, alRetirar, alReenviar }) {
   const [retirando, setRetirando] = useState(false)
   const [conProyecto, setConProyecto] = useState(true)
 
   let estado
   if (persona.retirado) estado = <Insignia texto="Retirado" clase="estado-closed" />
   else if (!persona.activo) estado = <Insignia texto="Cuenta desactivada" clase="estado-closed" />
+  else if (persona.invitacionPendiente) estado = <Insignia texto="Invitación pendiente" clase="estado-evaluation" />
   else if (!persona.correoVerificado) estado = <Insignia texto="Falta confirmar correo" clase="estado-evaluation" />
   else estado = <Insignia texto="Inscrito" clase="estado-open" />
 
@@ -99,11 +127,15 @@ function FilaInscrito({ persona, alRetirar }) {
         <td>
           <span className="fw-semibold">{persona.nombre}</span>
           {persona.apoderado && <small className="d-block text-secondary">Autoriza: {persona.apoderado}</small>}
+          <small className="d-block text-secondary">{persona.invitacionId ? 'Entró con el código' : 'Invitado por correo'}</small>
         </td>
         <td className="small">{persona.correo}</td>
         <td className="small">{persona.registradoEn ? formatearFechaHora(persona.registradoEn) : '—'}</td>
         <td>{estado}{persona.tieneProyecto && <small className="d-block text-secondary">Con proyecto</small>}</td>
-        <td className="text-end">
+        <td className="text-end text-nowrap">
+          {!persona.retirado && persona.invitacionPendiente && (
+            <button type="button" className="btn btn-sm btn-suave me-1" onClick={() => alReenviar(persona)}>Reenviar</button>
+          )}
           {!persona.retirado && !retirando && (
             <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => setRetirando(true)}>Retirar</button>
           )}
@@ -147,16 +179,21 @@ export default function InvitacionParticipantes({ concurso }) {
   const [mensaje, setMensaje] = useState({ tipo: 'exito', texto: '' })
   // null, 'condiciones' o 'nuevo': qué formulario está abierto
   const [editando, setEditando] = useState(null)
+  const [enlaceDemo, setEnlaceDemo] = useState('')
   const { visibles: inscritosEnPantalla, boton: botonMostrarMas } = useMostrarMas(datos?.registrados ?? [])
 
+  /** Corre la acción, avisa el resultado y recarga. Devuelve true si salió bien. */
   async function ejecutar(accion, textoExito) {
     try {
-      await accion()
+      const respuesta = await accion()
+      setEnlaceDemo(respuesta?.enlaceDemo ?? '')
       setMensaje({ tipo: 'exito', texto: textoExito })
       setEditando(null)
       await recargar()
+      return true
     } catch (fallo) {
       setMensaje({ tipo: 'error', texto: fallo.message })
+      return false
     }
   }
 
@@ -190,6 +227,7 @@ export default function InvitacionParticipantes({ concurso }) {
         </div>
 
         <Mensaje tipo={mensaje.tipo} texto={mensaje.texto} alCerrar={() => setMensaje({ ...mensaje, texto: '' })} />
+        <AvisoEnlaceDemo enlace={enlaceDemo} />
 
         {invitacion ? (
           <>
@@ -268,15 +306,32 @@ export default function InvitacionParticipantes({ concurso }) {
                                  alGuardar={(cuerpo) => ejecutar(() => api.enviar(ruta, cuerpo), 'Código generado, ya puedes compartirlo')} />
         )}
 
+        {['DRAFT', 'OPEN'].includes(concurso.estado) && (
+          <details className="recuadro mt-3">
+            <summary className="fw-semibold" style={{ cursor: 'pointer' }}>Invitar por correo o con una lista de Excel</summary>
+            <p className="small text-secondary mt-2">
+              Para inscribir tú mismo a los participantes (por ejemplo, todo un salón). No ocupan cupos del código.
+              A quien no tiene cuenta le llega un enlace para crear su contraseña; quien ya tiene, recibe un aviso.
+            </p>
+            <InvitarPorCorreo alInvitar={(datos) => ejecutar(() => api.enviar(`${ruta}/participantes`, datos),
+              `Invitación enviada a ${datos.correo}`)} />
+            <ImportarLista descripcion="Columnas: nombre completo y correo."
+                           rutaImportar={`${ruta}/participantes/importar`} rutaPlantilla={`${ruta}/participantes/plantilla`}
+                           nombrePlantilla="plantilla-participantes.xlsx" alTerminar={recargar} />
+          </details>
+        )}
+
         {registrados.length > 0 && (
           <>
-            <h3 className="h6 mt-4">Entraron con código ({registrados.length})</h3>
+            <h3 className="h6 mt-4">Inscritos ({registrados.length})</h3>
             <div className="table-responsive">
               <table className="table table-sm align-middle mb-0">
                 <thead><tr><th>Nombre</th><th>Correo</th><th>Fecha</th><th>Estado</th><th /></tr></thead>
                 <tbody>
                   {inscritosEnPantalla.map((persona) => (
                     <FilaInscrito key={persona.id} persona={persona}
+                                  alReenviar={(p) => ejecutar(() => api.enviar(`${ruta}/registrados/${p.id}/reenviar`),
+                                    `Invitación reenviada a ${p.correo}`)}
                                   alRetirar={(p, conProyecto) => ejecutar(
                                     () => api.actualizar(`${ruta}/registrados/${p.id}/retirar`, { retirarProyecto: conProyecto }),
                                     conProyecto ? `${p.nombre} y su proyecto fueron retirados` : `${p.nombre} fue retirado del concurso`)} />

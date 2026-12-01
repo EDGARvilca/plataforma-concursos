@@ -26,5 +26,7 @@ public interface AccesoConcursoRepository extends JpaRepository<AccesoConcurso, 
 
     boolean existsByUsuarioAndRetiradoTrue(AppUser usuario);
 
+    List<AccesoConcurso> findByUsuarioAndRetiradoFalse(AppUser usuario);
+
     void deleteByUsuario(AppUser usuario);
 }

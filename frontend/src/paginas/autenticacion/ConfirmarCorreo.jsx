@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../../servicios/api.js'
 import Mensaje from '../../componentes/Mensaje.jsx'
-import PanelHistoria from './PanelHistoria.jsx'
+import MarcoAcceso from './MarcoAcceso.jsx'
 
 /** Pantalla a la que lleva el enlace del correo: confirma la cuenta y manda a iniciar sesión. */
 export default function ConfirmarCorreo() {
@@ -26,22 +26,13 @@ export default function ConfirmarCorreo() {
     : '/ingreso'
 
   return (
-    <div className="container-fluid pagina-acceso">
-      <div className="row min-vh-100">
-        <PanelHistoria />
-        <section className="col-lg-5 d-flex align-items-center justify-content-center p-3">
-          <div className="card tarjeta-acceso w-100">
-            <div className="card-body p-4 p-md-5">
-              <span className="etiqueta-seccion">Confirmar correo</span>
-              <h1 className="h2">Activar mi cuenta</h1>
-              {!resultado && !error && <p className="text-secondary">Confirmando…</p>}
-              <Mensaje texto={error} />
-              {resultado && <Mensaje tipo="exito" texto={resultado.mensaje} />}
-              <Link className="btn btn-primary w-100" to={destino}>Ir a iniciar sesión</Link>
-            </div>
-          </div>
-        </section>
-      </div>
-    </div>
+    <MarcoAcceso>
+      <span className="etiqueta-seccion">Confirmar correo</span>
+      <h1 className="h2">Activar mi cuenta</h1>
+      {!resultado && !error && <p className="text-secondary">Confirmando…</p>}
+      <Mensaje texto={error} />
+      {resultado && <Mensaje tipo="exito" texto={resultado.mensaje} />}
+      <Link className="btn btn-primary w-100" to={destino}>Ir a iniciar sesión</Link>
+    </MarcoAcceso>
   )
 }

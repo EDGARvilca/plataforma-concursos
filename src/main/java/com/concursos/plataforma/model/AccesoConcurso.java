@@ -13,7 +13,7 @@ import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
 
 /**
- * Que un participante entró a un concurso con su código. Una persona puede tener varios
+ * Que un participante entró a un concurso (con el código o invitado por el organizador). Una persona puede tener varios
  * (uno por concurso), y el organizador puede retirarla de su concurso sin tocar los demás.
  * Cada acceso no retirado ocupa un cupo del código con el que se hizo.
  */
@@ -33,7 +33,8 @@ public class AccesoConcurso {
     @JoinColumn(name = "concurso_id")
     private Competition concurso;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    /** Código con el que entró. Nulo si el organizador lo invitó directamente (por correo o Excel): no ocupa cupo del código. */
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "invitacion_id")
     private InvitacionConcurso invitacion;
 

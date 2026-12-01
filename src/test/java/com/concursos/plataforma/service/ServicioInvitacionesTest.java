@@ -52,6 +52,7 @@ class ServicioInvitacionesTest {
     @Mock private ParticipationService participacion;
     @Mock private PasswordEncoder codificador;
     @Mock private ServicioVerificacionCorreo verificacion;
+    @Mock private ServicioCuentasInvitadas cuentasInvitadas;
 
     private ServicioInvitaciones servicio;
     private Competition concurso;
@@ -60,7 +61,7 @@ class ServicioInvitacionesTest {
     @BeforeEach
     void preparar() {
         servicio = new ServicioInvitaciones(invitaciones, accesos, usuarios, proyectos, participacion, codificador,
-                verificacion, RELOJ);
+                verificacion, cuentasInvitadas, RELOJ);
         concurso = new Competition();
         concurso.setStatus(CompetitionStatus.OPEN);
         invitacion = invitacionDe(concurso, "7K29-QXMA");
@@ -98,7 +99,7 @@ class ServicioInvitacionesTest {
 
         assertThat(usuario.getRole()).isEqualTo(Role.PARTICIPANT);
         assertThat(usuario.isCorreoVerificado()).isFalse();
-        assertThat(usuario.isRegistradoConCodigo()).isTrue();
+        assertThat(usuario.isSoloSusConcursos()).isTrue();
         assertThat(usuario.getAceptoPrivacidadEn()).isNotNull();
         assertThat(accesoGuardado().getConcurso()).isSameAs(concurso);
         verify(verificacion).enviarEnlace(usuario);
@@ -323,6 +324,55 @@ class ServicioInvitacionesTest {
         when(usuarios.findById(9L)).thenReturn(Optional.of(otro));
 
         assertThatThrownBy(() -> servicio.retirar(concurso, 9L, false)).hasMessageContaining("no entró con el código");
+    }
+
+    // ---------------- Participantes invitados por el organizador ----------------
+
+    @Test
+    void invitarUnParticipanteNuevoCreaSuCuentaPendienteYLoInscribeSinOcuparCupoDelCodigo() {
+        AppUser nuevo = new AppUser("Lucía Prado", "lucia@correo.pe", "azar", Role.PARTICIPANT);
+        when(cuentasInvitadas.crearPendiente("Lucía Prado", "lucia@correo.pe", Role.PARTICIPANT, null, true)).thenReturn(nuevo);
+
+        servicio.invitarParticipante(concurso, " Lucía  Prado ", "LUCIA@correo.pe", new AppUser());
+
+        AccesoConcurso acceso = accesoGuardado();
+        assertThat(acceso.getConcurso()).isSameAs(concurso);
+        assertThat(acceso.getInvitacion()).isNull();
+        verify(cuentasInvitadas).enviarInvitacion(any(), any(), any());
+    }
+
+    @Test
+    void aUnParticipanteQueYaTieneCuentaSoloLoInscribeYLeAvisa() {
+        AppUser ana = new AppUser("Ana Torres", "ana@correo.pe", "hash", Role.PARTICIPANT);
+        when(usuarios.findByEmail("ana@correo.pe")).thenReturn(Optional.of(ana));
+
+        servicio.invitarParticipante(concurso, "Ana Torres", "ana@correo.pe", new AppUser());
+
+        assertThat(accesoGuardado().getUsuario()).isSameAs(ana);
+        verify(cuentasInvitadas).avisarInscripcion(any(), any(), any());
+    }
+
+    @Test
+    void noInscribeComoParticipanteAUnJuradoNiAQuienFueRetirado() {
+        when(usuarios.findByEmail("jurado@x.pe")).thenReturn(Optional.of(new AppUser("Jurado", "jurado@x.pe", "h", Role.JUDGE)));
+        assertThatThrownBy(() -> servicio.invitarParticipante(concurso, "Jurado Uno", "jurado@x.pe", new AppUser()))
+                .hasMessageContaining("no de un participante");
+
+        AppUser retirado = new AppUser("Beto", "beto@x.pe", "h", Role.PARTICIPANT);
+        AccesoConcurso previo = new AccesoConcurso();
+        previo.retirar(LocalDateTime.now(RELOJ));
+        when(usuarios.findByEmail("beto@x.pe")).thenReturn(Optional.of(retirado));
+        when(accesos.findByUsuarioAndConcurso(retirado, concurso)).thenReturn(Optional.of(previo));
+        assertThatThrownBy(() -> servicio.invitarParticipante(concurso, "Beto Díaz", "beto@x.pe", new AppUser()))
+                .hasMessageContaining("retirada");
+    }
+
+    @Test
+    void noSeInvitaCuandoLasInscripcionesTerminaron() {
+        concurso.setStatus(CompetitionStatus.EVALUATION);
+
+        assertThatThrownBy(() -> servicio.invitarParticipante(concurso, "Ana Torres", "ana@correo.pe", new AppUser()))
+                .hasMessageContaining("ya terminaron");
     }
 
     @Test

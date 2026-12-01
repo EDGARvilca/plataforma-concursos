@@ -11,6 +11,7 @@ const RestablecerClave = lazy(() => import('./paginas/autenticacion/RestablecerC
 const Unirse = lazy(() => import('./paginas/autenticacion/Unirse.jsx'))
 const ConfirmarCorreo = lazy(() => import('./paginas/autenticacion/ConfirmarCorreo.jsx'))
 const Privacidad = lazy(() => import('./paginas/autenticacion/Privacidad.jsx'))
+const ActivarCuenta = lazy(() => import('./paginas/autenticacion/ActivarCuenta.jsx'))
 
 const Panel = lazy(() => import('./paginas/organizador/Panel.jsx'))
 const ListaConcursos = lazy(() => import('./paginas/organizador/ListaConcursos.jsx'))
@@ -64,6 +65,7 @@ export default function App() {
         <Route path="/unirse/:codigo" element={<Unirse />} />
         <Route path="/confirmar-correo" element={<ConfirmarCorreo />} />
         <Route path="/privacidad" element={<Privacidad />} />
+        <Route path="/activar-cuenta" element={<ActivarCuenta />} />
 
         {/* Organizador y administrador */}
         <Route path="/panel" element={gestion(<Panel />)} />

@@ -40,10 +40,16 @@ public class AdminService {
         return users.findAll().stream().sorted(Comparator.comparing(AppUser::getFullName)).toList();
     }
 
+    @Transactional(readOnly = true)
+    public AppUser user(Long id) {
+        return users.findById(id).orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado"));
+    }
+
     public AppUser create(String name, String email, String password, Role role, Long institutionId, boolean active) {
-        if (name == null || name.isBlank() || email == null || email.isBlank() || role == null || password == null || password.length() < 8) {
-            throw new IllegalArgumentException("Completa los datos; la contraseña requiere al menos 8 caracteres");
+        if (name == null || name.isBlank() || email == null || email.isBlank() || role == null) {
+            throw new IllegalArgumentException("Completa el nombre, el correo y el rol");
         }
+        Textos.exigirClave(password);
         if (users.findByEmail(email.trim().toLowerCase()).isPresent()) {
             throw new IllegalArgumentException("El correo ya está registrado");
         }
@@ -78,7 +84,7 @@ public class AdminService {
         user.setInstitution(institution(institutionId));
         user.setActive(active);
         if (password != null && !password.isBlank()) {
-            if (password.length() < 8) throw new IllegalArgumentException("La contraseña requiere al menos 8 caracteres");
+            Textos.exigirClave(password);
             user.setPassword(encoder.encode(password));
         }
         return users.save(user);
@@ -109,11 +115,6 @@ public class AdminService {
     @Transactional(readOnly = true)
     public List<Institution> institutions() {
         return institutions.findAllByOrderByName();
-    }
-
-    @Transactional(readOnly = true)
-    public List<Institution> activeInstitutions() {
-        return institutions.findAllByOrderByName().stream().filter(Institution::isActive).toList();
     }
 
     public Institution saveInstitution(Long id, String name, String city, boolean active) {

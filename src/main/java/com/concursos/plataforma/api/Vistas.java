@@ -25,7 +25,7 @@ public final class Vistas {
     }
 
     public record UsuarioVista(Long id, String nombre, String correo, String rol, String rolEtiqueta,
-                               boolean activo, Long institucionId, String institucion) {
+                               boolean activo, Long institucionId, String institucion, boolean invitacionPendiente) {
     }
 
     public record InstitucionVista(Long id, String nombre, String ciudad, boolean activa) {
@@ -103,7 +103,7 @@ public final class Vistas {
         return new UsuarioVista(usuario.getId(), usuario.getFullName(), usuario.getEmail(),
                 usuario.getRole().name(), usuario.getRole().getLabel(), usuario.isActive(),
                 institucion == null ? null : institucion.getId(),
-                institucion == null ? null : institucion.getName());
+                institucion == null ? null : institucion.getName(), usuario.isInvitacionPendiente());
     }
 
     public static InstitucionVista institucion(Institution institucion) {

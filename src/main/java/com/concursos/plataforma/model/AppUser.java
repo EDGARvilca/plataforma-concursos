@@ -17,6 +17,10 @@ public class AppUser {
   private java.time.LocalDateTime creadoEn;
   /** Cuándo aceptó la política de privacidad (solo las cuentas que se registran solas). */
   private java.time.LocalDateTime aceptoPrivacidadEn;
+  /** Participante invitado directamente por un organizador: igual que quien entra con código, solo ve sus concursos. */
+  private Boolean soloSusConcursos;
+  /** Verdadero mientras la persona invitada todavía no crea su contraseña. */
+  private Boolean invitacionPendiente;
   public AppUser(){}
   public AppUser(String fullName,String email,String password,Role role){this.fullName=fullName;this.email=email;this.password=password;this.role=role;}
   public Long getId(){return id;} public String getFullName(){return fullName;} public void setFullName(String v){fullName=v;}
@@ -28,6 +32,11 @@ public class AppUser {
   public InvitacionConcurso getInvitacion(){return invitacion;} public void setInvitacion(InvitacionConcurso v){invitacion=v;}
   public java.time.LocalDateTime getCreadoEn(){return creadoEn;} public void setCreadoEn(java.time.LocalDateTime v){creadoEn=v;}
   public java.time.LocalDateTime getAceptoPrivacidadEn(){return aceptoPrivacidadEn;} public void setAceptoPrivacidadEn(java.time.LocalDateTime v){aceptoPrivacidadEn=v;}
-  /** Quien se registró con un código solo ve los concursos a los que entró con código. */
-  public boolean isRegistradoConCodigo(){return invitacion!=null;}
+  public boolean isInvitacionPendiente(){return invitacionPendiente!=null&&invitacionPendiente;} public void setInvitacionPendiente(boolean v){invitacionPendiente=v;}
+  /**
+   * Participantes que llegaron por un concurso (con su código o invitados por el organizador): solo ven los
+   * concursos a los que entraron. Las cuentas creadas por el administrador ven todas las convocatorias abiertas.
+   */
+  public boolean isSoloSusConcursos(){return invitacion!=null||Boolean.TRUE.equals(soloSusConcursos);}
+  public void setSoloSusConcursos(boolean v){soloSusConcursos=v;}
 }

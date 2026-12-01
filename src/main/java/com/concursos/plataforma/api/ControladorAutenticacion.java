@@ -5,9 +5,9 @@ import com.concursos.plataforma.model.AppUser;
 import com.concursos.plataforma.repository.AppUserRepository;
 import com.concursos.plataforma.model.InvitacionConcurso;
 import com.concursos.plataforma.service.LimitadorIntentos;
-import com.concursos.plataforma.service.PasswordResetService;
-import com.concursos.plataforma.service.ServicioCorreo;
+import com.concursos.plataforma.service.ServicioRecuperacionClave;
 import com.concursos.plataforma.service.ServicioInvitaciones;
+import com.concursos.plataforma.service.ServicioCuentasInvitadas;
 import com.concursos.plataforma.service.ServicioVerificacionCorreo;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -58,6 +58,11 @@ public class ControladorAutenticacion {
     public record SolicitudToken(@NotBlank(message = "El enlace no es válido") String token) {
     }
 
+    public record SolicitudActivacion(@NotBlank(message = "El enlace no es válido") String token, String clave,
+                                      String confirmacion, Boolean aceptaPrivacidad, String apoderado,
+                                      Boolean autorizaApoderado) {
+    }
+
     /** Lo mínimo que ve alguien antes de registrarse: a qué concurso entra y qué correo se le pide. */
     public record InvitacionPublica(String codigo, String concurso, String descripcion, LocalDate fechaCierre,
                                     String dominio, boolean requiereApoderado) {
@@ -68,11 +73,11 @@ public class ControladorAutenticacion {
 
     private final AuthenticationManager gestorAutenticacion;
     private final AppUserRepository usuarios;
-    private final PasswordResetService recuperacion;
+    private final ServicioRecuperacionClave recuperacion;
     private final ServicioInvitaciones invitaciones;
     private final ServicioVerificacionCorreo verificacion;
-    private final ServicioCorreo correo;
     private final LimitadorIntentos limitador;
+    private final ServicioCuentasInvitadas cuentasInvitadas;
 
     /** En producción es false: no hay cuentas de prueba ni sus botones en el login. */
     @org.springframework.beans.factory.annotation.Value("${app.cuentas-demo:false}")
@@ -81,15 +86,15 @@ public class ControladorAutenticacion {
     private final SecurityContextHolderStrategy estrategiaContexto = SecurityContextHolder.getContextHolderStrategy();
 
     public ControladorAutenticacion(AuthenticationManager gestorAutenticacion, AppUserRepository usuarios,
-                                    PasswordResetService recuperacion, ServicioInvitaciones invitaciones,
-                                    ServicioVerificacionCorreo verificacion, ServicioCorreo correo,
-                                    LimitadorIntentos limitador) {
+                                    ServicioRecuperacionClave recuperacion, ServicioInvitaciones invitaciones,
+                                    ServicioVerificacionCorreo verificacion,
+                                    LimitadorIntentos limitador, ServicioCuentasInvitadas cuentasInvitadas) {
+        this.cuentasInvitadas = cuentasInvitadas;
         this.gestorAutenticacion = gestorAutenticacion;
         this.usuarios = usuarios;
         this.recuperacion = recuperacion;
         this.invitaciones = invitaciones;
         this.verificacion = verificacion;
-        this.correo = correo;
         this.limitador = limitador;
     }
 
@@ -150,27 +155,19 @@ public class ControladorAutenticacion {
                                                 HttpServletRequest peticion) {
         limitador.exigir("olvide:" + peticion.getRemoteAddr(), 30, CUARTO_DE_HORA);
         limitador.exigir("olvide-cuenta:" + solicitud.correo().trim().toLowerCase(), 3, CUARTO_DE_HORA);
-        recuperacion.requestReset(solicitud.correo()).ifPresent(token -> correo.enviar(
-                solicitud.correo().trim().toLowerCase(), "Recupera tu contraseña · Evalúa Concursos", """
-                        Hola:
-
-                        Pediste crear una contraseña nueva. Abre este enlace (vence en 30 minutos):
-                        %s
-
-                        Si no fuiste tú, ignora este mensaje; tu contraseña sigue igual.
-                        """.formatted(correo.enlace("/restablecer-clave?token=" + token))));
+        recuperacion.solicitar(solicitud.correo());
         return Map.of("mensaje", "Si el correo está registrado, te llegará un enlace para crear una contraseña nueva.");
     }
 
     @GetMapping("/restablecer/validar")
     public Map<String, Boolean> validarToken(@org.springframework.web.bind.annotation.RequestParam String token) {
-        recuperacion.validateToken(token);
+        recuperacion.validar(token);
         return Map.of("valido", true);
     }
 
     @PostMapping("/restablecer")
     public Map<String, String> restablecer(@RequestBody @jakarta.validation.Valid SolicitudRestablecer solicitud) {
-        recuperacion.resetPassword(solicitud.token(), solicitud.clave(), solicitud.confirmacion());
+        recuperacion.restablecer(solicitud.token(), solicitud.clave(), solicitud.confirmacion());
         return Map.of("mensaje", "Contraseña actualizada, ya puedes iniciar sesión");
     }
 
@@ -217,5 +214,24 @@ public class ControladorAutenticacion {
         limitador.exigir("reenviar-cuenta:" + solicitud.correo().trim().toLowerCase(), 3, CUARTO_DE_HORA);
         verificacion.reenviar(solicitud.correo());
         return Map.of("mensaje", "Si tu cuenta está pendiente de confirmar, te enviamos un enlace nuevo.");
+    }
+
+    // ---------------- Activación de cuentas invitadas por el administrador ----------------
+
+    @GetMapping("/activacion")
+    public ServicioCuentasInvitadas.DatosActivacion verActivacion(@org.springframework.web.bind.annotation.RequestParam String token,
+                                                                   HttpServletRequest peticion) {
+        limitador.exigir("activacion:" + peticion.getRemoteAddr(), 60, MINUTO);
+        return cuentasInvitadas.consultar(token);
+    }
+
+    @PostMapping("/activar")
+    public Map<String, String> activar(@RequestBody @jakarta.validation.Valid SolicitudActivacion solicitud,
+                                       HttpServletRequest peticion) {
+        limitador.exigir("activar:" + peticion.getRemoteAddr(), 30, CUARTO_DE_HORA);
+        AppUser usuario = cuentasInvitadas.activar(new ServicioCuentasInvitadas.SolicitudActivar(solicitud.token(),
+                solicitud.clave(), solicitud.confirmacion(), Boolean.TRUE.equals(solicitud.aceptaPrivacidad()),
+                solicitud.apoderado(), Boolean.TRUE.equals(solicitud.autorizaApoderado())));
+        return Map.of("mensaje", "Listo, tu cuenta está activa. Ya puedes iniciar sesión.", "correo", usuario.getEmail());
     }
 }

@@ -6,6 +6,12 @@ import com.concursos.plataforma.model.Role;
 import com.concursos.plataforma.service.AdminService;
 import com.concursos.plataforma.service.CurrentUserService;
 import com.concursos.plataforma.service.ServicioAuditoria;
+import com.concursos.plataforma.service.ServicioCuentasInvitadas;
+import com.concursos.plataforma.service.ServicioCuentasInvitadas.ResultadoImportacion;
+import java.io.IOException;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,15 +31,21 @@ public class ControladorAdministracion {
                                    boolean activo) {
     }
 
+    /** Invitar por correo a jurados, organizadores o administradores: la contraseña la crea la propia persona. */
+    public record SolicitudInvitacion(String nombre, String correo, Role rol, Long institucionId) {
+    }
+
     public record SolicitudInstitucion(String nombre, String ciudad, boolean activa) {
     }
 
     private final AdminService administracion;
     private final ServicioAuditoria auditoria;
     private final CurrentUserService usuarioActual;
+    private final ServicioCuentasInvitadas cuentasInvitadas;
 
     public ControladorAdministracion(AdminService administracion, ServicioAuditoria auditoria,
-                                     CurrentUserService usuarioActual) {
+                                     CurrentUserService usuarioActual, ServicioCuentasInvitadas cuentasInvitadas) {
+        this.cuentasInvitadas = cuentasInvitadas;
         this.auditoria = auditoria;
         this.usuarioActual = usuarioActual;
         this.administracion = administracion;
@@ -78,6 +90,42 @@ public class ControladorAdministracion {
     @PutMapping("/instituciones/{id}")
     public InstitucionVista actualizarInstitucion(@PathVariable Long id, @RequestBody SolicitudInstitucion solicitud) {
         return Vistas.institucion(administracion.saveInstitution(id, solicitud.nombre(), solicitud.ciudad(), solicitud.activa()));
+    }
+
+    // ---------------- Invitaciones por correo ----------------
+
+    @PostMapping("/usuarios/invitar")
+    public UsuarioVista invitar(@RequestBody SolicitudInvitacion solicitud, Authentication autenticacion) {
+        var admin = usuarioActual.require(autenticacion);
+        var invitado = cuentasInvitadas.invitarPersonal(solicitud.nombre(), solicitud.correo(), solicitud.rol(), solicitud.institucionId(), admin);
+        auditoria.registrar(admin, null, "Usuario invitado", invitado.getEmail() + " · " + invitado.getRole().getLabel());
+        return Vistas.usuario(invitado);
+    }
+
+    @PostMapping("/usuarios/{id}/reenviar-invitacion")
+    public UsuarioVista reenviarInvitacion(@PathVariable Long id, Authentication autenticacion) {
+        var admin = usuarioActual.require(autenticacion);
+        var invitado = administracion.user(id);
+        cuentasInvitadas.enviarInvitacion(invitado, admin, null);
+        auditoria.registrar(admin, null, "Invitación reenviada", invitado.getEmail());
+        return Vistas.usuario(invitado);
+    }
+
+    /** Importa una lista (Excel o CSV) e invita a cada persona. Devuelve cuántos se invitaron y qué filas fallaron. */
+    @PostMapping("/usuarios/importar")
+    public ResultadoImportacion importar(@RequestParam("archivo") MultipartFile archivo, Authentication autenticacion) {
+        var admin = usuarioActual.require(autenticacion);
+        ResultadoImportacion resultado = cuentasInvitadas.importarPersonal(archivo, admin);
+        if (resultado.invitados() > 0) {
+            auditoria.registrar(admin, null, "Usuarios importados", resultado.invitados() + " invitado(s) desde "
+                    + archivo.getOriginalFilename() + (resultado.errores().isEmpty() ? "" : " · " + resultado.errores().size() + " fila(s) con error"));
+        }
+        return resultado;
+    }
+
+    @GetMapping("/usuarios/plantilla")
+    public ResponseEntity<byte[]> plantilla() throws IOException {
+        return Descargas.excel(cuentasInvitadas.plantillaPersonal(), "plantilla-usuarios.xlsx");
     }
 
     /** Últimas 200 acciones de toda la plataforma, para el administrador. */

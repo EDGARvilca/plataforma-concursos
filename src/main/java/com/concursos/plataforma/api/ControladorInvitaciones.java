@@ -7,6 +7,11 @@ import com.concursos.plataforma.model.InvitacionConcurso;
 import com.concursos.plataforma.service.CompetitionService;
 import com.concursos.plataforma.service.CurrentUserService;
 import com.concursos.plataforma.service.ServicioAuditoria;
+import com.concursos.plataforma.service.ServicioCuentasInvitadas;
+import java.io.IOException;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
 import com.concursos.plataforma.service.ServicioInvitaciones;
 import com.concursos.plataforma.service.ServicioInvitaciones.Condiciones;
 import java.time.Clock;
@@ -37,9 +42,13 @@ public class ControladorInvitaciones {
                                   LocalDateTime creadaEn) {
     }
 
+    /** invitacionId es nulo si el organizador lo invitó directamente (correo o Excel). */
     public record InscritoVista(Long id, String nombre, String correo, boolean activo, boolean correoVerificado,
-                                LocalDateTime registradoEn, Long invitacionId, boolean retirado, boolean tieneProyecto,
-                                String apoderado) {
+                                boolean invitacionPendiente, LocalDateTime registradoEn, Long invitacionId,
+                                boolean retirado, boolean tieneProyecto, String apoderado) {
+    }
+
+    public record SolicitudParticipante(String nombre, String correo) {
     }
 
     public record DatosInvitacion(InvitacionVista invitacion, List<InscritoVista> registrados) {
@@ -117,6 +126,47 @@ public class ControladorInvitaciones {
         return datos(concurso);
     }
 
+    // ---------------- Invitar participantes por correo o Excel ----------------
+
+    @PostMapping("/participantes")
+    public DatosInvitacion invitarParticipante(@PathVariable Long id, @RequestBody SolicitudParticipante solicitud,
+                                               Authentication autenticacion) {
+        AppUser organizador = usuarioActual.require(autenticacion);
+        Competition concurso = concursos.getManageable(id, organizador);
+        AppUser invitado = invitaciones.invitarParticipante(concurso, solicitud.nombre(), solicitud.correo(), organizador);
+        auditoria.registrar(organizador, id, "Participante invitado", invitado.getFullName() + " · " + invitado.getEmail());
+        return datos(concurso);
+    }
+
+    @PostMapping("/participantes/importar")
+    public ServicioCuentasInvitadas.ResultadoImportacion importarParticipantes(@PathVariable Long id,
+                                                                              @RequestParam("archivo") MultipartFile archivo,
+                                                                              Authentication autenticacion) {
+        AppUser organizador = usuarioActual.require(autenticacion);
+        Competition concurso = concursos.getManageable(id, organizador);
+        var resultado = invitaciones.importarParticipantes(concurso, archivo, organizador);
+        if (resultado.invitados() > 0) {
+            auditoria.registrar(organizador, id, "Participantes importados", resultado.invitados() + " desde "
+                    + archivo.getOriginalFilename() + (resultado.errores().isEmpty() ? "" : " · " + resultado.errores().size() + " fila(s) con error"));
+        }
+        return resultado;
+    }
+
+    @GetMapping("/participantes/plantilla")
+    public ResponseEntity<byte[]> plantillaParticipantes(@PathVariable Long id, Authentication autenticacion) throws IOException {
+        gestionable(id, autenticacion);
+        return Descargas.excel(invitaciones.plantillaParticipantes(), "plantilla-participantes.xlsx");
+    }
+
+    @PostMapping("/registrados/{usuarioId}/reenviar")
+    public DatosInvitacion reenviar(@PathVariable Long id, @PathVariable Long usuarioId, Authentication autenticacion) {
+        AppUser organizador = usuarioActual.require(autenticacion);
+        Competition concurso = concursos.getManageable(id, organizador);
+        AppUser invitado = invitaciones.reenviarInvitacion(concurso, usuarioId, organizador);
+        auditoria.registrar(organizador, id, "Invitación reenviada", invitado.getEmail());
+        return datos(concurso);
+    }
+
     private static String condiciones(InvitacionConcurso i) {
         return "vence: " + (i.getVenceEn() == null ? "sin fecha" : i.getVenceEn())
                 + " · tope: " + (i.getMaximoUsos() == null ? "sin tope" : i.getMaximoUsos())
@@ -139,7 +189,8 @@ public class ControladorInvitaciones {
     private InscritoVista inscrito(AccesoConcurso acceso, Set<Long> conProyecto) {
         AppUser u = acceso.getUsuario();
         return new InscritoVista(u.getId(), u.getFullName(), u.getEmail(), u.isActive(), u.isCorreoVerificado(),
-                acceso.getUnidoEn(), acceso.getInvitacion().getId(), acceso.isRetirado(),
+                u.isInvitacionPendiente(), acceso.getUnidoEn(),
+                acceso.getInvitacion() == null ? null : acceso.getInvitacion().getId(), acceso.isRetirado(),
                 conProyecto.contains(u.getId()), acceso.getApoderado());
     }
 

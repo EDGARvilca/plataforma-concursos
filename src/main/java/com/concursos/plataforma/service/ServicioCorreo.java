@@ -1,5 +1,9 @@
 package com.concursos.plataforma.service;
 
+import jakarta.annotation.PreDestroy;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -17,6 +21,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * Si todavía no hay servidor de correo configurado (spring.mail.host + app.correo.remitente),
  * el correo se escribe en la consola del servidor. Así puedo probar todo en mi compu sin Zoho;
  * en producción basta con poner esas variables y empieza a salir de verdad.
+ *
+ * Los correos salen por una cola en segundo plano, de uno en uno: si el administrador importa
+ * 200 jurados, la pantalla responde al instante y el servidor de correo no recibe todo de golpe.
  */
 @Service
 public class ServicioCorreo {
@@ -26,6 +33,11 @@ public class ServicioCorreo {
     private final ObjectProvider<JavaMailSender> cartero;
     private final String remitente;
     private final String urlPublica;
+    private final ExecutorService cola = Executors.newSingleThreadExecutor(tarea -> {
+        Thread hilo = new Thread(tarea, "cola-de-correos");
+        hilo.setDaemon(true);
+        return hilo;
+    });
 
     public ServicioCorreo(ObjectProvider<JavaMailSender> cartero,
                           @Value("${app.correo.remitente:}") String remitente,
@@ -50,12 +62,19 @@ public class ServicioCorreo {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    enviarAhora(para, asunto, texto);
+                    cola.execute(() -> enviarAhora(para, asunto, texto));
                 }
             });
         } else {
-            enviarAhora(para, asunto, texto);
+            cola.execute(() -> enviarAhora(para, asunto, texto));
         }
+    }
+
+    /** Al apagar la app espero un poco a que salgan los correos que quedaron en la cola. */
+    @PreDestroy
+    void cerrar() throws InterruptedException {
+        cola.shutdown();
+        cola.awaitTermination(30, TimeUnit.SECONDS);
     }
 
     private void enviarAhora(String para, String asunto, String texto) {

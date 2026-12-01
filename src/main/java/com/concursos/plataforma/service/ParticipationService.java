@@ -44,12 +44,12 @@ public class ParticipationService {
     }
 
     /**
-     * Convocatorias abiertas que esta persona puede ver. Quien se registró con un código solo ve los concursos
-     * a los que entró con código (y que no le retiraron); las cuentas creadas por el administrador ven todas.
+     * Convocatorias abiertas que esta persona puede ver. Quien llegó por un concurso (código o invitación del
+     * organizador) solo ve los concursos a los que entró y no le retiraron; las cuentas del administrador ven todas.
      */
     @Transactional(readOnly = true)
     public List<Competition> openCompetitions(AppUser participant) {
-        List<Long> visibles = participant.isRegistradoConCodigo() ? accesos.concursosVisibles(participant) : null;
+        List<Long> visibles = participant.isSoloSusConcursos() ? accesos.concursosVisibles(participant) : null;
         return competitions.findByStatusOrderByEndDateAsc(CompetitionStatus.OPEN).stream()
                 .filter(this::acceptsSubmissions)
                 .filter(c -> visibles == null || visibles.contains(c.getId()))
@@ -57,7 +57,7 @@ public class ParticipationService {
     }
 
     private boolean canSee(AppUser participant, Competition competition) {
-        return !participant.isRegistradoConCodigo() || accesos.concursosVisibles(participant).contains(competition.getId());
+        return !participant.isSoloSusConcursos() || accesos.concursosVisibles(participant).contains(competition.getId());
     }
 
     /**

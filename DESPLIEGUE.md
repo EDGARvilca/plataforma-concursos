@@ -34,9 +34,9 @@ Esta es la guía que seguí (y que hay que seguir) para publicar la plataforma c
 
 ## 4. La app en Render
 
-1. Crea un **Web Service** conectado al repositorio de GitHub. Render detecta el `Dockerfile` solo.
-2. En **Health Check Path** pon `/actuator/health`.
-3. Agrega estas variables de entorno (nunca las subas al repositorio):
+1. En Render: **New → Blueprint** y elige el repositorio. Render lee `render.yaml` y arma el servicio con Docker,
+   la región (Virginia, la más cercana a Perú), el plan y el chequeo de salud `/actuator/health`.
+2. Render te pide las variables marcadas como secretas. Llénalas (nunca se suben al repositorio):
 
 | Variable | Valor |
 |----------|-------|
@@ -52,16 +52,24 @@ Esta es la guía que seguí (y que hay que seguir) para publicar la plataforma c
 | `ADMIN_CORREO` | tu correo de administrador |
 | `ADMIN_CLAVE` | una clave de 12 caracteres o más (solo para el primer arranque) |
 
-4. Despliega. En los registros (logs) debe aparecer «Administrador inicial creado».
-5. Entra, **cambia tu contraseña** desde Configuración y **borra `ADMIN_CLAVE`** de las variables de Render.
+3. Despliega. En los registros (logs) debe aparecer «Administrador inicial creado».
+4. Entra, **cambia tu contraseña** desde Configuración y **borra `ADMIN_CLAVE`** de las variables de Render.
+
+> **Correo desde Render:** antes de lanzar, confirma que tu plan de Render permite conexiones SMTP salientes
+> (puertos 465/587). Si no, los correos no saldrán: se arregla con un plan que lo permita o con un servicio
+> de correo por API.
 
 > En el plan gratuito, Render apaga la app si nadie la usa un rato, y la primera visita tarda unos segundos en despertarla. Para un concurso real conviene un plan pagado, al menos durante las fechas de inscripción y evaluación.
 
 ## 5. El dominio
 
 1. En Render, en **Custom Domains**, agrega `app.<tu-dominio>`.
-2. En Cloudflare DNS crea el **CNAME** `app` apuntando a la dirección que te da Render.
-3. Espera a que Render muestre el certificado HTTPS como activo.
+2. En Cloudflare DNS crea el **CNAME** `app` apuntando a la dirección que te da Render (`evalua-concursos.onrender.com`
+   o la que te muestre).
+3. Déjalo en **«Solo DNS» (nube gris)**, no en «Proxied» (nube naranja). Así Render emite el certificado HTTPS sin
+   problemas y la app ve la IP real de cada persona para el tope de intentos. Si lo pones naranja, todos parecerían
+   venir de las IP de Cloudflare.
+4. Espera a que Render muestre el certificado HTTPS como activo.
 
 ## 6. Revisión antes de anunciarla
 

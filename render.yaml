@@ -1,0 +1,40 @@
+# Configuración para Render ("Blueprint"). En Render: New → Blueprint → elegir este repositorio.
+# Las variables con "sync: false" NO se guardan aquí: Render te las pide al crear el servicio.
+services:
+  - type: web
+    name: evalua-concursos
+    runtime: docker
+    # La región más cercana a Perú; crea la base de Neon también en la costa este de EE. UU.
+    region: virginia
+    # El plan gratuito se apaga cuando nadie lo usa; para un concurso real conviene "starter"
+    plan: starter
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: APP_URL
+        sync: false
+      - key: DB_URL
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: MAIL_USER
+        sync: false
+      - key: MAIL_PASSWORD
+        sync: false
+      - key: R2_CUENTA
+        sync: false
+      - key: R2_BUCKET
+        sync: false
+      - key: R2_CLAVE_ACCESO
+        sync: false
+      - key: R2_CLAVE_SECRETA
+        sync: false
+      - key: ADMIN_NOMBRE
+        sync: false
+      - key: ADMIN_CORREO
+        sync: false
+      - key: ADMIN_CLAVE
+        sync: false

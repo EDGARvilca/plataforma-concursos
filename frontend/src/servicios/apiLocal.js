@@ -137,6 +137,8 @@ const crearDatosIniciales = () => ({
   accesos: [],
   // Historial de cambios (ver ServicioAuditoria en el backend)
   historial: [],
+  // Enlaces para que los invitados por el administrador creen su contraseña
+  activaciones: [],
   // clave: id de la asignación
   evaluaciones: {
     1: { puntajes: { 1: 18, 2: 17, 3: 19, 4: 18 }, observaciones: 'Muy buen manejo del problema; sustentar mejor los resultados.', enviada: true, fechaEnvio: momentoDesdeHoy(-4) },
@@ -168,6 +170,7 @@ let bd = cargarDatos()
 // Los datos guardados antes de que existieran las invitaciones no traen esa lista
 if (!bd.invitaciones) bd.invitaciones = crearDatosIniciales().invitaciones
 if (!bd.historial) bd.historial = []
+if (!bd.activaciones) bd.activaciones = []
 // Cada concurso al que entra alguien con código es un "acceso"; los datos viejos no lo tenían
 if (!bd.accesos) {
   bd.accesos = bd.usuarios.filter((u) => u.invitacionId).map((u) => ({
@@ -277,6 +280,7 @@ function vistaUsuario(usuario) {
   return {
     id: usuario.id, nombre: usuario.nombre, correo: usuario.correo, rol: usuario.rol, rolEtiqueta: ROLES[usuario.rol],
     activo: usuario.activo, institucionId: usuario.institucionId ?? null, institucion: institucion ? institucion.nombre : null,
+    invitacionPendiente: Boolean(usuario.invitacionPendiente),
   }
 }
 
@@ -463,7 +467,7 @@ function convocatoriaAbierta(concurso) {
 
 /** Mismo filtro que el backend: quien creó su cuenta con código solo ve los concursos a los que entró con código. */
 function puedeVer(usuario, concurso) {
-  if (!usuario.invitacionId) return true
+  if (!usuario.invitacionId && !usuario.soloSusConcursos) return true
   return bd.accesos.some((a) => a.usuarioId === usuario.id && a.concursoId === concurso.id && !a.retirado)
 }
 
@@ -778,7 +782,8 @@ function datosInvitacion(concurso) {
     registrados: bd.accesos.filter((a) => a.concursoId === concurso.id).sort((a, b) => b.id - a.id).map((a) => {
       const u = usuarioDe(a.usuarioId)
       return {
-        id: u.id, nombre: u.nombre, correo: u.correo, activo: u.activo, correoVerificado: true, registradoEn: a.unidoEn,
+        id: u.id, nombre: u.nombre, correo: u.correo, activo: u.activo, correoVerificado: true,
+        invitacionPendiente: Boolean(u.invitacionPendiente), registradoEn: a.unidoEn,
         invitacionId: a.invitacionId, retirado: a.retirado,
         tieneProyecto: bd.proyectos.some((pr) => pr.participanteId === u.id && pr.concursoId === concurso.id), apoderado: a.apoderado,
       }
@@ -832,6 +837,52 @@ ruta('PUT', '/concursos/:id/invitacion/desactivar', ({ p, usuario }) => {
   bd.invitaciones.filter((i) => i.concursoId === concurso.id).forEach((i) => { i.activa = false })
   anotar(usuario, concurso.id, 'Código de invitación desactivado')
   return datosInvitacion(concurso)
+}, GESTION)
+
+/** Igual que ServicioInvitaciones.invitarParticipante del backend. Devuelve el enlace de la demo si hace falta. */
+function invitarParticipante(concurso, nombre, correo) {
+  exigir(['DRAFT', 'OPEN'].includes(concurso.estado), 'Las inscripciones de este concurso ya terminaron')
+  const correoLimpio = correoValido(correo)
+  let persona = bd.usuarios.find((u) => u.correo === correoLimpio)
+  if (!persona) {
+    persona = crearPendiente({ nombre, correo: correoLimpio, rol: 'PARTICIPANT', soloSusConcursos: true })
+  } else {
+    exigir(persona.rol === 'PARTICIPANT', `Ese correo es de un ${ROLES[persona.rol].toLowerCase()}, no de un participante`)
+    const previo = bd.accesos.find((a) => a.usuarioId === persona.id && a.concursoId === concurso.id)
+    exigir(!previo, previo?.retirado ? 'Esa persona fue retirada de este concurso' : 'Ya está inscrito en este concurso')
+    const codigo = [...bd.invitaciones].reverse().find((i) => i.concursoId === concurso.id && i.activa)
+    exigir(!codigo?.requiereApoderado, 'Ya tiene cuenta: compártele el código del concurso para que dé la autorización de su apoderado')
+  }
+  bd.accesos.push({
+    id: nuevoId(), usuarioId: persona.id, invitacionId: null, concursoId: concurso.id,
+    unidoEn: new Date().toISOString(), retirado: false, apoderado: null,
+  })
+  return persona.invitacionPendiente ? enlaceDeActivacion(persona) : null
+}
+
+ruta('POST', '/concursos/:id/invitacion/participantes', ({ p, cuerpo, usuario }) => {
+  const concurso = concursoGestionable(p[0], usuario)
+  const enlace = invitarParticipante(concurso, cuerpo.nombre, cuerpo.correo)
+  anotar(usuario, concurso.id, 'Participante invitado', cuerpo.correo)
+  return { ...datosInvitacion(concurso), enlaceDemo: enlace }
+}, GESTION)
+
+ruta('POST', '/concursos/:id/invitacion/participantes/importar', async ({ p, formulario, usuario }) => {
+  const concurso = concursoGestionable(p[0], usuario)
+  exigir(['DRAFT', 'OPEN'].includes(concurso.estado), 'Las inscripciones de este concurso ya terminaron')
+  const archivo = formulario.get('archivo')
+  const resultado = await procesarCsv(archivo, (celdas) => invitarParticipante(concurso, celdas[0], celdas[1]))
+  if (resultado.invitados > 0) anotar(usuario, concurso.id, 'Participantes importados', `${resultado.invitados} desde ${archivo.name}`)
+  return resultado
+}, GESTION)
+
+ruta('POST', '/concursos/:id/invitacion/registrados/:uid/reenviar', ({ p, usuario }) => {
+  const concurso = concursoGestionable(p[0], usuario)
+  const persona = usuarioDe(p[1])
+  exigir(persona && bd.accesos.some((a) => a.usuarioId === persona.id && a.concursoId === concurso.id), 'Esa persona no está inscrita en este concurso')
+  exigir(persona.invitacionPendiente, 'Esa persona ya activó su cuenta')
+  anotar(usuario, concurso.id, 'Invitación reenviada', persona.correo)
+  return { ...datosInvitacion(concurso), enlaceDemo: enlaceDeActivacion(persona) }
 }, GESTION)
 
 ruta('PUT', '/concursos/:id/invitacion/registrados/:uid/retirar', ({ p, cuerpo, usuario }) => {
@@ -1208,6 +1259,143 @@ ruta('PUT', '/administracion/usuarios/:id', ({ p, cuerpo, usuario: quienEdita })
   return vistaUsuario(usuario)
 }, ['ADMIN'])
 
+// ----- Invitaciones del administrador (ver ServicioInvitacionUsuarios en el backend) -----
+const ROL_POR_TEXTO = {
+  jurado: 'JUDGE', judge: 'JUDGE', organizador: 'ORGANIZER', organizer: 'ORGANIZER',
+  administrador: 'ADMIN', admin: 'ADMIN',
+}
+const simplificarTexto = (texto) => String(texto ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim().replace(/\s+/g, ' ')
+
+/** Crea el enlace de activación. Sin servidor no hay correo, así que devuelvo el enlace para mostrarlo. */
+function enlaceDeActivacion(usuario) {
+  bd.activaciones.filter((a) => a.usuarioId === usuario.id).forEach((a) => { a.usado = true })
+  const token = Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join('')
+  bd.activaciones.push({ token, usuarioId: usuario.id, venceEn: Date.now() + 7 * 24 * 3600 * 1000, usado: false })
+  const { origin, pathname } = window.location
+  return `${origin}${pathname}#/activar-cuenta?token=${token}`
+}
+
+const PARTICIPANTES_DESDE_EL_CONCURSO = 'Los participantes se invitan desde su concurso (Configuración del concurso → Invitación de participantes), así quedan inscritos en él'
+const nombreValido = (nombre) => {
+  const limpio = String(nombre ?? '').trim().replace(/\s+/g, ' ')
+  exigir(limpio.length >= 3, 'Escribe el nombre completo')
+  return limpio
+}
+const correoValido = (correo) => {
+  const limpio = String(correo ?? '').trim().toLowerCase()
+  exigir(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(limpio), 'Escribe un correo válido')
+  return limpio
+}
+
+/** Igual que ServicioCuentasInvitadas.crearPendiente: cuenta sin contraseña hasta que la persona la active. */
+function crearPendiente({ nombre, correo, rol, institucionId = null, soloSusConcursos = false }) {
+  const nombreLimpio = nombreValido(nombre)
+  const correoLimpio = correoValido(correo)
+  exigir(ROLES[rol], 'Elige el rol')
+  exigir(!bd.usuarios.some((u) => u.correo === correoLimpio), 'Ya existe una cuenta con ese correo')
+  const usuario = {
+    id: nuevoId(), nombre: nombreLimpio, correo: correoLimpio, clave: null, rol, institucionId,
+    activo: true, invitacionPendiente: true, soloSusConcursos, creadoEn: new Date().toISOString(),
+  }
+  bd.usuarios.push(usuario)
+  return usuario
+}
+
+function invitarPersonal(datos) {
+  exigir(datos.rol !== 'PARTICIPANT', PARTICIPANTES_DESDE_EL_CONCURSO)
+  return crearPendiente(datos)
+}
+
+/** Lee un CSV (con ; o ,) y procesa cada fila; las que fallan se devuelven con su número y motivo. */
+async function procesarCsv(archivo, porFila) {
+  exigir(archivo && archivo.name, 'Selecciona el archivo con la lista')
+  // Leer Excel en el navegador necesitaría una librería pesada: en la demo solo acepto CSV
+  exigir(archivo.name.toLowerCase().endsWith('.csv'), 'En esta versión de prueba sube la lista en CSV (en Excel: Guardar como → CSV). Con servidor también se acepta .xlsx.')
+  const lineas = (await archivo.text()).replace(/^\uFEFF/, '').split(/\r?\n/).slice(1)
+  exigir(lineas.length <= 500, `El archivo tiene ${lineas.length} filas; el máximo es 500 por vez`)
+  let invitados = 0
+  const errores = []
+  lineas.forEach((linea, i) => {
+    const celdas = linea.split(linea.includes(';') ? ';' : ',').map((c) => c.trim().replace(/^"|"$/g, ''))
+    if (celdas.join('') === '') return
+    try {
+      porFila(celdas)
+      invitados += 1
+    } catch (fallo) {
+      errores.push({ fila: i + 2, correo: celdas[1] ?? '', motivo: fallo.message })
+    }
+  })
+  return { invitados, errores }
+}
+
+ruta('POST', '/administracion/usuarios/invitar', ({ cuerpo, usuario: admin }) => {
+  const invitado = invitarPersonal(cuerpo)
+  anotar(admin, null, 'Usuario invitado', `${invitado.correo} · ${ROLES[invitado.rol]}`)
+  return { ...vistaUsuario(invitado), enlaceDemo: enlaceDeActivacion(invitado) }
+}, ['ADMIN'])
+
+ruta('POST', '/administracion/usuarios/:id/reenviar-invitacion', ({ p, usuario: admin }) => {
+  const invitado = usuarioDe(p[0])
+  exigir(invitado, 'Usuario no encontrado')
+  exigir(invitado.invitacionPendiente, 'Esa persona ya activó su cuenta')
+  anotar(admin, null, 'Invitación reenviada', invitado.correo)
+  return { ...vistaUsuario(invitado), enlaceDemo: enlaceDeActivacion(invitado) }
+}, ['ADMIN'])
+
+ruta('POST', '/administracion/usuarios/importar', async ({ formulario, usuario: admin }) => {
+  const archivo = formulario.get('archivo')
+  const resultado = await procesarCsv(archivo, (celdas) => {
+    exigir(!simplificarTexto(celdas[2]).startsWith('participante'), PARTICIPANTES_DESDE_EL_CONCURSO)
+    const rol = ROL_POR_TEXTO[simplificarTexto(celdas[2])]
+    exigir(rol, `Rol no reconocido: «${celdas[2] ?? ''}». Usa Jurado, Organizador o Administrador`)
+    let institucionId = null
+    if (celdas[3]) {
+      const institucion = bd.instituciones.find((x) => simplificarTexto(x.nombre) === simplificarTexto(celdas[3]))
+      exigir(institucion, `La institución «${celdas[3]}» no está registrada`)
+      institucionId = institucion.id
+    }
+    invitarPersonal({ nombre: celdas[0], correo: celdas[1], rol, institucionId })
+  })
+  if (resultado.invitados > 0) anotar(admin, null, 'Usuarios importados', `${resultado.invitados} invitado(s) desde ${archivo.name}`)
+  return resultado
+}, ['ADMIN'])
+
+function activacionVigente(token) {
+  const activacion = bd.activaciones.find((a) => a.token === token)
+  exigir(activacion, 'El enlace no es válido o ya fue usado')
+  exigir(!activacion.usado && activacion.venceEn > Date.now(), 'El enlace ya venció o ya fue usado. Pide al administrador que te reenvíe la invitación.')
+  return activacion
+}
+
+/** Concursos de la persona que piden autorización del apoderado y todavía no la tienen. */
+function sinAutorizacionDeApoderado(usuario) {
+  return bd.accesos.filter((a) => a.usuarioId === usuario.id && !a.retirado && !a.apoderado).filter((a) =>
+    [...bd.invitaciones].reverse().find((i) => i.concursoId === a.concursoId && i.activa)?.requiereApoderado)
+}
+
+ruta('GET', '/autenticacion/activacion', ({ q }) => {
+  const usuario = usuarioDe(activacionVigente(q.get('token')).usuarioId)
+  return { nombre: usuario.nombre, correo: usuario.correo, rol: ROLES[usuario.rol], requiereApoderado: sinAutorizacionDeApoderado(usuario).length > 0 }
+})
+
+ruta('POST', '/autenticacion/activar', ({ cuerpo }) => {
+  const activacion = activacionVigente(cuerpo.token)
+  exigir(cuerpo.clave && cuerpo.clave.length >= 8, 'La contraseña requiere al menos 8 caracteres')
+  exigir(cuerpo.clave === cuerpo.confirmacion, 'Las contraseñas no coinciden')
+  exigir(cuerpo.aceptaPrivacidad === true, 'Para activar tu cuenta debes aceptar la política de privacidad')
+  const usuario = usuarioDe(activacion.usuarioId)
+  const faltaApoderado = sinAutorizacionDeApoderado(usuario)
+  if (faltaApoderado.length > 0) {
+    const apoderado = String(cuerpo.apoderado ?? '').trim()
+    exigir(apoderado.length >= 3, 'Escribe el nombre completo de tu padre, madre o apoderado')
+    exigir(cuerpo.autorizaApoderado === true, 'Este concurso necesita la autorización de tu padre, madre o apoderado')
+    faltaApoderado.forEach((a) => { a.apoderado = apoderado })
+  }
+  Object.assign(usuario, { clave: cuerpo.clave, invitacionPendiente: false, aceptoPrivacidadEn: new Date().toISOString() })
+  activacion.usado = true
+  return { mensaje: 'Listo, tu cuenta está activa. Ya puedes iniciar sesión.', correo: usuario.correo }
+})
+
 ruta('GET', '/administracion/instituciones', () => [...bd.instituciones].sort((a, b) => a.nombre.localeCompare(b.nombre)), ['ADMIN'])
 
 function validarInstitucion(cuerpo, idActual) {
@@ -1250,7 +1438,8 @@ export async function pedirLocal(rutaCompleta, { metodo = 'GET', cuerpo, formula
   const usuario = esAcceso ? null : usuarioActual()
   if (r.roles && !r.roles.includes(usuario.rol)) throw error(403, 'No tienes permiso para esta sección')
 
-  const respuesta = r.manejador({
+  // Algunas rutas leen archivos (importar CSV), por eso espero la respuesta
+  const respuesta = await r.manejador({
     p: partes.slice(1), q: new URLSearchParams(consulta), cuerpo: cuerpo ?? {}, formulario, usuario,
   })
   if (metodo !== 'GET') guardarDatos()
@@ -1262,6 +1451,15 @@ export async function pedirLocal(rutaCompleta, { metodo = 'GET', cuerpo, formula
 export function archivoLocal(rutaCompleta, nombreSugerido) {
   let contenido = 'Archivo de ejemplo.\n'
   let nombre = nombreSugerido
+  if (/^\/concursos\/\d+\/invitacion\/participantes\/plantilla$/.test(rutaCompleta)) {
+    contenido = 'Nombre completo;Correo\nLucía Mendoza Ríos;lucia.mendoza@correo.pe\nDiego Paredes Soto;diego.paredes@correo.pe\n'
+    nombre = 'plantilla-participantes.csv'
+  }
+  if (rutaCompleta === '/administracion/usuarios/plantilla') {
+    // Sin servidor no armo un .xlsx: doy la misma plantilla en CSV, que Excel abre igual
+    contenido = 'Nombre completo;Correo;Rol;Institución (opcional)\nMaría López Quispe;maria.lopez@correo.pe;Jurado;Colegio Santa Rosa\nCarlos Rojas Díaz;carlos.rojas@correo.pe;Organizador;\n'
+    nombre = 'plantilla-usuarios.csv'
+  }
   const ranking = /^\/resultados\/(\d+)\/(excel|pdf)$/.exec(rutaCompleta)
   if (ranking) {
     const concurso = concursoDe(ranking[1])

@@ -10,3 +10,6 @@ class AlmacenEnMemoria {
 
 globalThis.localStorage = new AlmacenEnMemoria()
 globalThis.sessionStorage = new AlmacenEnMemoria()
+
+// apiLocal arma los enlaces de activación con la dirección de la página
+globalThis.window ??= { location: new URL('http://localhost/plataforma-concursos/') }

@@ -93,3 +93,70 @@ describe('reglas de la versión sin servidor', () => {
     expect(resultado.conflictos[0]).toContain('misma institución')
   })
 })
+
+describe('invitaciones del administrador en la versión sin servidor', () => {
+  beforeEach(() => restablecerDatos())
+
+  const tokenDe = (enlace) => new URL(enlace.replace('#/', '')).searchParams.get('token')
+
+  it('el invitado crea su propia contraseña con el enlace y recién ahí puede entrar', async () => {
+    await entrar('admin@demo.pe', 'Admin123*')
+    const invitado = await pedir('/administracion/usuarios/invitar', 'POST', { nombre: 'Lucía Prado', correo: 'lucia@correo.pe', rol: 'JUDGE' })
+    expect(invitado.invitacionPendiente).toBe(true)
+    await expect(entrar('lucia@correo.pe', '')).rejects.toThrow()
+
+    const token = tokenDe(invitado.enlaceDemo)
+    expect((await pedir(`/autenticacion/activacion?token=${token}`)).rol).toBe('Jurado')
+    await expect(pedir('/autenticacion/activar', 'POST', { token, clave: 'Lucia2026!', confirmacion: 'Lucia2026!' }))
+      .rejects.toThrow('privacidad')
+    await pedir('/autenticacion/activar', 'POST', { token, clave: 'Lucia2026!', confirmacion: 'Lucia2026!', aceptaPrivacidad: true })
+
+    expect((await entrar('lucia@correo.pe', 'Lucia2026!')).rol).toBe('JUDGE')
+    await expect(pedir(`/autenticacion/activacion?token=${token}`)).rejects.toThrow('ya fue usado')
+  })
+
+  it('importa un CSV invitando las filas buenas y explicando las malas', async () => {
+    await entrar('admin@demo.pe', 'Admin123*')
+    const csv = 'Nombre completo;Correo;Rol;Institución\nAna Torres;ana@x.pe;Jurado;colegio santa rosa\nBeto Díaz;beto@x.pe;Rey;\nCaro Paz;admin@demo.pe;Organizador;\nDani Ruiz;dani@x.pe;Participante;\n'
+    const formulario = new FormData()
+    formulario.append('archivo', new File([csv], 'lista.csv', { type: 'text/csv' }))
+
+    const resultado = await pedirLocal('/administracion/usuarios/importar', { metodo: 'POST', formulario })
+
+    expect(resultado.invitados).toBe(1)
+    expect(resultado.errores.map((e) => e.fila)).toEqual([3, 4, 5])
+    expect(resultado.errores[0].motivo).toContain('Rol no reconocido')
+    expect(resultado.errores[1].motivo).toContain('Ya existe')
+    expect(resultado.errores[2].motivo).toContain('desde su concurso')
+  })
+})
+
+describe('participantes invitados por el organizador en la versión sin servidor', () => {
+  beforeEach(() => restablecerDatos())
+
+  it('importa un salón por CSV: los nuevos activan su cuenta y solo ven ese concurso', async () => {
+    await comoOrganizador()
+    const csv = 'Nombre completo;Correo\nLucía Mendoza;lucia@x.pe\nX;corto@x.pe\nParticipante Demo;participante@demo.pe\nJurado Uno;jurado@demo.pe\n'
+    const formulario = new FormData()
+    formulario.append('archivo', new File([csv], 'salon.csv', { type: 'text/csv' }))
+
+    // El concurso 2 de ejemplo está con inscripciones abiertas
+    const resultado = await pedirLocal('/concursos/2/invitacion/participantes/importar', { metodo: 'POST', formulario })
+
+    expect(resultado.invitados).toBe(2) // Lucía (nueva) y el participante demo (ya tenía cuenta)
+    expect(resultado.errores.map((e) => e.motivo)).toEqual([
+      expect.stringContaining('nombre completo'), expect.stringContaining('no de un participante')])
+
+    const { registrados } = await pedir('/concursos/2/invitacion')
+    const lucia = registrados.find((r) => r.correo === 'lucia@x.pe')
+    expect(lucia.invitacionPendiente).toBe(true)
+    expect(lucia.invitacionId).toBeNull()
+
+    const { enlaceDemo } = await pedir(`/concursos/2/invitacion/registrados/${lucia.id}/reenviar`, 'POST')
+    const token = new URL(enlaceDemo.replace('#/', '')).searchParams.get('token')
+    await pedir('/autenticacion/activar', 'POST', { token, clave: 'Lucia2026!', confirmacion: 'Lucia2026!', aceptaPrivacidad: true })
+    await entrar('lucia@x.pe', 'Lucia2026!')
+    const { convocatoriasAbiertas } = await pedir('/participante/inicio')
+    expect(convocatoriasAbiertas.map((c) => c.id)).toEqual([2])
+  })
+})

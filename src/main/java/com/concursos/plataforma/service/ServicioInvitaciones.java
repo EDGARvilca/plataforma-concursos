@@ -34,7 +34,9 @@ import org.springframework.transaction.annotation.Transactional;
  * - un concurso tiene a lo más un código activo: generar uno nuevo apaga el anterior;
  * - una persona ya registrada puede entrar a otro concurso con el código de ese concurso;
  * - quien se registra y no confirma su correo en 48 horas se borra solo y libera su cupo;
- * - el organizador puede retirar a alguien de su concurso (y su proyecto); esa persona no puede volver con el código.
+ * - el organizador puede retirar a alguien de su concurso (y su proyecto); esa persona no puede volver con el código;
+ * - el organizador también puede invitar participantes por correo o con una lista de Excel: no pasan por el código,
+ *   así que no ocupan sus cupos ni se les exige su dominio (los eligió el organizador).
  *
  * Los cupos se cuentan con los accesos no retirados, y el contador del código se recalcula cada vez,
  * así nunca se descuadra. Una cuenta sin confirmar aparta su cupo mientras su enlace siga vigente:
@@ -56,7 +58,6 @@ public class ServicioInvitaciones {
     /** Sin 0/O ni 1/I para que nadie se confunda al copiarlo de un afiche. */
     private static final String ALFABETO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final Pattern DOMINIO = Pattern.compile("^[a-z0-9-]+(\\.[a-z0-9-]+)+$");
-    private static final Pattern CORREO = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
     private static final String CODIGO_NO_VALIDO = "El código no es válido. Revisa que esté bien escrito.";
     private static final Logger registro = LoggerFactory.getLogger(ServicioInvitaciones.class);
 
@@ -67,12 +68,15 @@ public class ServicioInvitaciones {
     private final ParticipationService participacion;
     private final PasswordEncoder codificador;
     private final ServicioVerificacionCorreo verificacion;
+    private final ServicioCuentasInvitadas cuentasInvitadas;
     private final Clock reloj;
 
     public ServicioInvitaciones(InvitacionConcursoRepository invitaciones, AccesoConcursoRepository accesos,
                                 AppUserRepository usuarios, SubmissionRepository proyectos,
                                 ParticipationService participacion, PasswordEncoder codificador,
-                                ServicioVerificacionCorreo verificacion, Clock reloj) {
+                                ServicioVerificacionCorreo verificacion, ServicioCuentasInvitadas cuentasInvitadas,
+                                Clock reloj) {
+        this.cuentasInvitadas = cuentasInvitadas;
         this.invitaciones = invitaciones;
         this.accesos = accesos;
         this.usuarios = usuarios;
@@ -107,9 +111,7 @@ public class ServicioInvitaciones {
 
     /** Crea un código nuevo y desactiva el que hubiera antes (por si se filtró). */
     public InvitacionConcurso generar(Competition concurso, Condiciones condiciones, AppUser creador) {
-        if (concurso.getStatus() == CompetitionStatus.EVALUATION || concurso.getStatus() == CompetitionStatus.CLOSED) {
-            throw new IllegalArgumentException("Las inscripciones de este concurso ya terminaron, no tiene sentido generar un código");
-        }
+        exigirInscripcionesAbiertas(concurso);
         validarCondiciones(condiciones, 0);
         invitaciones.findByConcursoAndActivaTrue(concurso).forEach(anterior -> anterior.setActiva(false));
 
@@ -150,10 +152,10 @@ public class ServicioInvitaciones {
         if (acceso.isRetirado()) {
             throw new IllegalArgumentException("Esa persona ya fue retirada del concurso");
         }
-        InvitacionConcurso invitacion = bloquear(acceso.getInvitacion());
         acceso.retirar(LocalDateTime.now(reloj));
         accesos.flush();
-        recontar(invitacion);
+        // Si entró con el código, su cupo vuelve a quedar libre; si lo invitó el organizador, no ocupaba cupo
+        if (acceso.getInvitacion() != null) recontar(bloquear(acceso.getInvitacion()));
         if (retirarProyecto) {
             proyectos.findByParticipantAndCompetition(usuario, concurso).ifPresent(participacion::withdraw);
         }
@@ -173,15 +175,9 @@ public class ServicioInvitaciones {
 
     /** Crea la cuenta de Participante ligada al concurso y le manda el correo de confirmación. */
     public AppUser registrar(DatosRegistro datos) {
-        String nombre = datos.nombre() == null ? "" : datos.nombre().trim();
-        String correo = datos.correo() == null ? "" : datos.correo().trim().toLowerCase();
-        if (nombre.length() < 3) throw new IllegalArgumentException("Escribe tu nombre completo");
-        if (nombre.length() > 120) throw new IllegalArgumentException("El nombre no puede superar 120 caracteres");
-        if (!CORREO.matcher(correo).matches() || correo.length() > 160) throw new IllegalArgumentException("Escribe un correo válido");
-        if (datos.clave() == null || datos.clave().length() < 8) {
-            throw new IllegalArgumentException("La contraseña requiere al menos 8 caracteres");
-        }
-        if (!datos.clave().equals(datos.confirmacion())) throw new IllegalArgumentException("Las contraseñas no coinciden");
+        String nombre = Textos.nombreValido(datos.nombre());
+        String correo = Textos.correoValido(datos.correo());
+        Textos.exigirClaveNueva(datos.clave(), datos.confirmacion());
         if (!datos.aceptaPrivacidad()) {
             throw new IllegalArgumentException("Para crear tu cuenta debes aceptar la política de privacidad");
         }
@@ -212,7 +208,7 @@ public class ServicioInvitaciones {
         usuario.setCreadoEn(ahora);
         usuario.setAceptoPrivacidadEn(ahora);
         usuarios.save(usuario);
-        crearAcceso(usuario, invitacion, apoderado, ahora);
+        crearAcceso(usuario, invitacion.getConcurso(), invitacion, apoderado, ahora);
 
         verificacion.enviarEnlace(usuario);
         return usuario;
@@ -238,8 +234,78 @@ public class ServicioInvitaciones {
         if (!invitacion.aceptaCorreo(usuario.getEmail())) {
             throw new IllegalArgumentException("Este concurso solo acepta correos @" + invitacion.getDominioPermitido());
         }
-        crearAcceso(usuario, invitacion, nombreApoderado, LocalDateTime.now(reloj));
+        crearAcceso(usuario, concurso, invitacion, nombreApoderado, LocalDateTime.now(reloj));
         return concurso;
+    }
+
+    // ---------------- Participantes invitados por el organizador (correo o Excel) ----------------
+
+    /**
+     * Inscribe a una persona en el concurso. Si no tiene cuenta, se la crea y le manda el enlace para que cree
+     * su contraseña; si ya es participante, solo la inscribe y le avisa por correo.
+     */
+    public AppUser invitarParticipante(Competition concurso, String nombre, String correo, AppUser organizador) {
+        exigirInscripcionesAbiertas(concurso);
+        String correoLimpio = Textos.correoValido(correo);
+        Optional<AppUser> existente = usuarios.findByEmail(correoLimpio);
+        LocalDateTime ahora = LocalDateTime.now(reloj);
+
+        if (existente.isEmpty()) {
+            // Valido aquí y no dentro de crearPendiente: un error lanzado dentro de otro servicio marcaría toda
+            // la importación para deshacerse, y se perderían también las filas buenas
+            String nombreLimpio = Textos.nombreValido(nombre);
+            AppUser nuevo = cuentasInvitadas.crearPendiente(nombreLimpio, correoLimpio, Role.PARTICIPANT, null, true);
+            crearAcceso(nuevo, concurso, null, null, ahora);
+            cuentasInvitadas.enviarInvitacion(nuevo, organizador, concurso.getName());
+            return nuevo;
+        }
+
+        AppUser usuario = existente.get();
+        if (usuario.getRole() != Role.PARTICIPANT) {
+            throw new IllegalArgumentException("Ese correo es de un " + usuario.getRole().getLabel().toLowerCase() + ", no de un participante");
+        }
+        Optional<AccesoConcurso> previo = accesos.findByUsuarioAndConcurso(usuario, concurso);
+        if (previo.isPresent()) {
+            throw new IllegalArgumentException(previo.get().isRetirado()
+                    ? "Esa persona fue retirada de este concurso" : "Ya está inscrito en este concurso");
+        }
+        // Si ya tiene cuenta no pasa por la activación, que es donde se pide la autorización del apoderado
+        if (activa(concurso).map(InvitacionConcurso::isRequiereApoderado).orElse(false)) {
+            throw new IllegalArgumentException("Ya tiene cuenta: compártele el código del concurso para que dé la autorización de su apoderado");
+        }
+        crearAcceso(usuario, concurso, null, null, ahora);
+        if (usuario.isInvitacionPendiente()) cuentasInvitadas.enviarInvitacion(usuario, organizador, concurso.getName());
+        else cuentasInvitadas.avisarInscripcion(usuario, organizador, concurso.getName());
+        return usuario;
+    }
+
+    /** Columnas: Nombre completo · Correo. Cada fila se invita como en invitarParticipante. */
+    public ServicioCuentasInvitadas.ResultadoImportacion importarParticipantes(Competition concurso,
+                                                                              org.springframework.web.multipart.MultipartFile archivo,
+                                                                              AppUser organizador) {
+        exigirInscripcionesAbiertas(concurso);
+        return cuentasInvitadas.procesarLista(archivo, celdas -> invitarParticipante(concurso,
+                ServicioCuentasInvitadas.celda(celdas, 0), ServicioCuentasInvitadas.celda(celdas, 1), organizador));
+    }
+
+    /** Reenvía el correo de invitación a un participante de este concurso que todavía no activa su cuenta. */
+    public AppUser reenviarInvitacion(Competition concurso, Long usuarioId, AppUser organizador) {
+        AppUser usuario = usuarios.findById(usuarioId).orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado"));
+        accesos.findByUsuarioAndConcurso(usuario, concurso)
+                .orElseThrow(() -> new IllegalArgumentException("Esa persona no está inscrita en este concurso"));
+        cuentasInvitadas.enviarInvitacion(usuario, organizador, concurso.getName());
+        return usuario;
+    }
+
+    public byte[] plantillaParticipantes() throws java.io.IOException {
+        return cuentasInvitadas.plantilla(ServicioCuentasInvitadas.COLUMNAS_PARTICIPANTES, new String[][] {
+                {"Lucía Mendoza Ríos", "lucia.mendoza@correo.pe"}, {"Diego Paredes Soto", "diego.paredes@correo.pe"}});
+    }
+
+    private void exigirInscripcionesAbiertas(Competition concurso) {
+        if (concurso.getStatus() != CompetitionStatus.DRAFT && concurso.getStatus() != CompetitionStatus.OPEN) {
+            throw new IllegalArgumentException("Las inscripciones de este concurso ya terminaron");
+        }
     }
 
     // ---------------- Cupos de quienes no confirmaron ----------------
@@ -285,15 +351,17 @@ public class ServicioInvitaciones {
 
     // ---------------- Apoyo ----------------
 
-    private void crearAcceso(AppUser usuario, InvitacionConcurso invitacion, String apoderado, LocalDateTime ahora) {
+    /** Inscribe a la persona en el concurso. Con código, recalcula los cupos; invitada por el organizador, no ocupa cupo. */
+    private void crearAcceso(AppUser usuario, Competition concurso, InvitacionConcurso invitacion, String apoderado,
+                             LocalDateTime ahora) {
         AccesoConcurso acceso = new AccesoConcurso();
         acceso.setUsuario(usuario);
-        acceso.setConcurso(invitacion.getConcurso());
+        acceso.setConcurso(concurso);
         acceso.setInvitacion(invitacion);
         acceso.setUnidoEn(ahora);
         if (apoderado != null) acceso.registrarApoderado(apoderado, ahora);
         accesos.saveAndFlush(acceso);
-        recontar(invitacion);
+        if (invitacion != null) recontar(invitacion);
     }
 
     /** El contador del código siempre sale de contar los accesos vigentes. */

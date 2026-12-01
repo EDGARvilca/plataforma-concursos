@@ -12,10 +12,10 @@ Ojo con algo: esa versión **no tiene servidor**. Lo que registres se guarda en 
 
 ## ¿Quién hace qué?
 
-- **Administrador:** maneja los usuarios, las instituciones y la configuración, y ve el historial de toda la plataforma.
+- **Administrador:** invita a jurados y organizadores (uno por uno o desde Excel), maneja las instituciones y la configuración, y ve el historial de toda la plataforma.
 - **Organizador:** crea los concursos, sus categorías y rúbrica, comparte el código de invitación (o su QR), asigna jurados y ve los resultados.
 - **Jurado:** ve solo los proyectos que le tocaron y los califica con la rúbrica. Puede guardar borrador y, cuando está seguro, lo envía.
-- **Participante:** se registra con el código del concurso, inscribe su proyecto, ve en qué etapa va y lee las observaciones.
+- **Participante:** se registra con el código del concurso (o lo invita el organizador), inscribe su proyecto, ve en qué etapa va y lee las observaciones.
 
 ### Cuentas de prueba
 
@@ -39,7 +39,9 @@ Son solo para probar. En producción no existen: ahí el primer administrador se
 
 **Puntaje y ranking.** El puntaje de cada jurado es `Σ((puntaje / máximo) × peso) / Σ pesos × 100`, y el ranking usa el promedio de los jurados que ya enviaron. Si dos proyectos empatan, gana el que tiene mejor promedio en el criterio de mayor peso, luego en el siguiente, y así. Si aun así son iguales, **comparten el puesto** (1º, 2º, 2º, 4º). Nunca se decide al azar.
 
-**Inscripción con código.** Cada concurso tiene un código (con enlace y QR) que solo crea cuentas de participante. El organizador le pone fecha de vencimiento, tope de inscritos, dominio de correo permitido y, si son menores de edad, pide la autorización del apoderado. Quien se registra confirma su correo; si no lo hace en 48 horas, su cuenta se borra sola y libera el cupo. El organizador puede editar las condiciones sin cambiar el código (los afiches impresos siguen sirviendo) y retirar a quien se coló.
+**Inscripción con código.** Cada concurso tiene un código (con enlace y QR) que solo crea cuentas de participante. El organizador le pone fecha de vencimiento, tope de inscritos, dominio de correo permitido y, si son menores de edad, pide la autorización del apoderado. Quien se registra confirma su correo; si no lo hace en 48 horas, su cuenta se borra sola y libera el cupo. El organizador también puede **inscribir él mismo** a los participantes, uno por uno o con una lista de Excel (por ejemplo, todo un salón): a quien no tiene cuenta le llega un enlace para crear su contraseña y a quien ya tiene, un aviso; estos no ocupan cupos del código. El organizador puede editar las condiciones sin cambiar el código (los afiches impresos siguen sirviendo) y retirar a quien se coló.
+
+**Jurados y organizadores.** No se registran solos: el administrador los invita escribiendo su nombre, correo y rol, o subiendo una lista en Excel o CSV (hay una plantilla para descargar). A cada persona le llega un correo con un enlace (dura 7 días y sirve una vez) y ella misma crea su contraseña, así el administrador nunca la conoce. Las filas del Excel con problemas (rol mal escrito, correo repetido, institución que no existe) se informan con su número de fila, sin frenar al resto. Si se pierde el correo, el administrador lo reenvía con un clic.
 
 **Historial.** Cada cambio importante (fases, rúbrica, jurados, notas enviadas, invitaciones, usuarios) queda registrado con quién lo hizo y cuándo. Sirve para responder un reclamo.
 

@@ -80,17 +80,6 @@ public class EvaluationService {
         return values;
     }
 
-    @Transactional(readOnly = true)
-    public Map<Long, Boolean> submissionStatusFor(AppUser judge) {
-        Map<Long, Boolean> status = new LinkedHashMap<>();
-        for (JudgeAssignment assignment : assignmentsFor(judge)) {
-            status.put(
-                    assignment.getId(),
-                    findEvaluation(assignment).map(Evaluation::isSubmitted).orElse(false));
-        }
-        return status;
-    }
-
     /**
      * Comprueba que todos los criterios tengan puntaje y que esté dentro del rango permitido.
      * Se usa antes de mostrar la confirmación y antes de enviar la evaluación definitiva.

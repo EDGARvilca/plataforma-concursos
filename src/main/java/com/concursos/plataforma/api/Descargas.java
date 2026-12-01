@@ -19,6 +19,14 @@ final class Descargas {
                 .body(recurso);
     }
 
+    /** Responde un Excel generado al vuelo (plantillas para importar listas). */
+    static ResponseEntity<byte[]> excel(byte[] contenido, String nombre) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(nombre).build().toString())
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(contenido);
+    }
+
     static MediaType tipoSeguro(String tipoContenido) {
         try {
             return MediaType.parseMediaType(tipoContenido == null ? "application/octet-stream" : tipoContenido);
