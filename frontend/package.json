@@ -11,7 +11,7 @@
         "test": "vitest run"
     },
     "devDependencies": {
-        "@fullhuman/postcss-purgecss": "^8.0.0",
+        "@fullhuman/postcss-purgecss": "^9.1.0",
         "@vitejs/plugin-react": "^6.1.2",
         "vite": "^8.3.5",
         "vitest": "5.1.0"
