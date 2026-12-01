@@ -21,9 +21,9 @@ services:
         sync: false
       - key: DB_PASSWORD
         sync: false
-      - key: MAIL_USER
+      - key: CORREO_REMITENTE
         sync: false
-      - key: MAIL_PASSWORD
+      - key: BREVO_CLAVE
         sync: false
       - key: R2_CUENTA
         sync: false

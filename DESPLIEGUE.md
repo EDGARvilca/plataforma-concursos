@@ -2,7 +2,7 @@
 
 Esta es la guía que seguí (y que hay que seguir) para publicar la plataforma con servidor y base de datos de verdad, usando el dominio propio. La versión de GitHub Pages es solo una demo: aquí todos comparten los mismos datos.
 
-**Piezas:** Render (corre la app con Docker) · Neon (base PostgreSQL) · Cloudflare R2 (archivos) · Zoho Mail (correos) · Cloudflare DNS (dominio).
+**Piezas:** Render (corre la app con Docker) · Neon (base PostgreSQL) · Cloudflare R2 (archivos) · Brevo (correos automáticos) · Cloudflare DNS (dominio). Tu correo personal sigue en Zoho.
 
 ---
 
@@ -21,16 +21,24 @@ Esta es la guía que seguí (y que hay que seguir) para publicar la plataforma c
 2. Crea un token de API de R2 con permiso de lectura y escritura **solo para ese bucket**.
 3. Guarda el ID de tu cuenta de Cloudflare, el nombre del bucket y las dos claves del token.
 
-## 3. Correo con Zoho
+## 3. Correos con Brevo (Zoho sigue igual)
 
-1. Crea un buzón para la app, por ejemplo `no-responder@<tu-dominio>`. Es mejor que usar tu correo personal.
-2. Si tu cuenta tiene verificación en dos pasos, genera una **contraseña de aplicación** para ese buzón.
-3. En Cloudflare DNS agrega los registros que pide Zoho para que los correos **no caigan en spam**. Copia los valores exactos que te muestra el panel de Zoho:
-   - **SPF** (TXT en `@`): el que indica Zoho; normalmente incluye `include:zohomail.com`.
-   - **DKIM** (TXT): se genera en el panel de administración de Zoho, con su selector.
-   - **DMARC** (TXT en `_dmarc`): para empezar, `v=DMARC1; p=none; rua=mailto:<tu-correo>`.
-4. No toques los registros **MX** que ya puso Zoho.
-5. Prueba mandando un correo a una cuenta de Gmail y otra de Outlook, y revisa que no lleguen a spam.
+El plan gratuito de Render **bloquea el envío por SMTP** (puertos 25, 465 y 587), así que los correos automáticos
+de la plataforma salen por **Brevo**, que envía por HTTPS. Zoho no cambia: sigue recibiendo y enviando tu correo personal.
+
+1. En Brevo, agrega tu dominio en **Remitentes, dominios e IP → Dominios** y elige verificarlo con Cloudflare
+   (o copia los registros a mano).
+2. En Cloudflare DNS agrega lo que pida Brevo:
+   - **Código de verificación** de Brevo (TXT).
+   - **DKIM** de Brevo (su propio nombre; no choca con el DKIM de Zoho).
+   - **SPF:** solo puede haber **un** registro SPF. Edita el que ya tienes de Zoho y agrega el de Brevo, por ejemplo
+     `v=spf1 include:zohomail.com include:spf.brevo.com ~all` (usa los valores exactos de cada panel).
+   - **DMARC:** si ya tienes uno, déjalo; si no, `v=DMARC1; p=none; rua=mailto:<tu-correo>`.
+   - **No toques los registros MX** (son de Zoho).
+3. Crea el remitente `no-responder@<tu-dominio>` en Brevo.
+4. Genera una **clave API** en Brevo (SMTP y API → Claves API). Es secreta: va solo en Render.
+5. El plan gratuito de Brevo permite unos 300 correos al día; si importas más invitados que eso en un día,
+   el resto sale al día siguiente cuando los reenvíes.
 
 ## 4. La app en Render
 
@@ -44,7 +52,8 @@ Esta es la guía que seguí (y que hay que seguir) para publicar la plataforma c
 | `APP_URL` | `https://app.<tu-dominio>` |
 | `DB_URL` | la dirección `jdbc:postgresql://...` de Neon |
 | `DB_USER` / `DB_PASSWORD` | usuario y clave de Neon |
-| `MAIL_USER` / `MAIL_PASSWORD` | buzón de Zoho y su contraseña de aplicación |
+| `CORREO_REMITENTE` | `no-responder@<tu-dominio>` (verificado en Brevo) |
+| `BREVO_CLAVE` | clave API de Brevo |
 | `R2_CUENTA` | ID de la cuenta de Cloudflare |
 | `R2_BUCKET` | nombre del bucket |
 | `R2_CLAVE_ACCESO` / `R2_CLAVE_SECRETA` | claves del token de R2 |
@@ -55,9 +64,8 @@ Esta es la guía que seguí (y que hay que seguir) para publicar la plataforma c
 3. Despliega. En los registros (logs) debe aparecer «Administrador inicial creado».
 4. Entra, **cambia tu contraseña** desde Configuración y **borra `ADMIN_CLAVE`** de las variables de Render.
 
-> **Correo desde Render:** antes de lanzar, confirma que tu plan de Render permite conexiones SMTP salientes
-> (puertos 465/587). Si no, los correos no saldrán: se arregla con un plan que lo permita o con un servicio
-> de correo por API.
+> **Correo:** en el registro de arranque debe salir «Correos de la plataforma: por Brevo, como no-responder@…».
+> Si dice «solo en la consola», falta `BREVO_CLAVE` o `CORREO_REMITENTE`.
 
 > En el plan gratuito, Render apaga la app si nadie la usa un rato, y la primera visita tarda unos segundos en despertarla. Para un concurso real conviene un plan pagado, al menos durante las fechas de inscripción y evaluación.
 
