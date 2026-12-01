@@ -13,7 +13,7 @@
     "devDependencies": {
         "@fullhuman/postcss-purgecss": "^8.0.0",
         "@vitejs/plugin-react": "^6.1.2",
-        "vite": "^8.3.5",
+        "vite": "^8.4.0",
         "vitest": "5.1.0"
     },
     "dependencies": {
