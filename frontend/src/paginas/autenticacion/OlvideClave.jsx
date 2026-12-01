@@ -32,23 +32,18 @@ export default function OlvideClave() {
 
               {respuesta ? (
                 <>
-                  <p className="text-secondary">{respuesta.mensaje}</p>
-                  {respuesta.enlace && (
-                    <div className="recuadro mb-3">
-                      <small className="d-block mb-1">Como aún no se envían correos, usa este enlace:</small>
-                      <Link to={respuesta.enlace}>Crear una contraseña nueva</Link>
-                    </div>
-                  )}
+                  <Mensaje tipo="exito" texto={respuesta.mensaje} />
+                  <p className="text-secondary small">El enlace vence en 30 minutos. Si no lo ves, revisa la carpeta de spam.</p>
                 </>
               ) : (
                 <form onSubmit={enviar}>
-                  <p className="text-secondary">Escribe tu correo y te genero un enlace para crear una contraseña nueva.</p>
+                  <p className="text-secondary">Escribe tu correo y te enviaremos un enlace para crear una contraseña nueva.</p>
                   <div className="mb-3">
                     <label className="form-label" htmlFor="correo">Correo electrónico</label>
                     <input id="correo" type="email" className="form-control" required value={correo}
                            onChange={(e) => setCorreo(e.target.value)} />
                   </div>
-                  <button className="btn btn-primary w-100" type="submit">Generar enlace</button>
+                  <button className="btn btn-primary w-100" type="submit">Enviar enlace</button>
                 </form>
               )}
               <div className="text-center mt-3"><Link to="/ingreso" className="small">← Volver al inicio de sesión</Link></div>

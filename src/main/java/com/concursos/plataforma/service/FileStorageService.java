@@ -60,6 +60,19 @@ public class FileStorageService {
         }
     }
 
+    /** Borra un archivo guardado. Si ya no estaba o no se puede borrar, sigo: no es motivo para fallar. */
+    public void deleteQuietly(String folder, String storedName) {
+        if (storedName == null || storedName.isBlank()) return;
+        Path directory = safeDirectory(folder);
+        Path file = directory.resolve(storedName).normalize();
+        if (!file.startsWith(directory)) return;
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException ignored) {
+            // queda un archivo huérfano en disco, pero el proyecto ya no existe
+        }
+    }
+
     private Path safeDirectory(String folder) {
         if (!Set.of("bases", "submissions").contains(folder)) throw new IllegalArgumentException("Carpeta no válida");
         return root.resolve(folder).normalize();

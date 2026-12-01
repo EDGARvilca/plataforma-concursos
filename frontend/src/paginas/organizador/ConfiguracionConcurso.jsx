@@ -8,6 +8,7 @@ import Cargando from '../../componentes/Cargando.jsx'
 import Insignia from '../../componentes/Insignia.jsx'
 import Mensaje from '../../componentes/Mensaje.jsx'
 import { useCarga } from '../../componentes/useCarga.js'
+import InvitacionParticipantes from './InvitacionParticipantes.jsx'
 import { claseEstadoConcurso, formatearNumero, formatearRango } from '../../utilidades/formato.js'
 
 const ESTADOS = [
@@ -143,6 +144,8 @@ export default function ConfiguracionConcurso() {
           </div></div>
         </div>
       </div>
+
+      <InvitacionParticipantes concurso={concurso} />
 
       {usuario.rol === 'ADMIN' && (
         <section className="card">

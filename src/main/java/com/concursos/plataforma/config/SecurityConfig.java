@@ -58,7 +58,9 @@ public class SecurityConfig {
     SecurityFilterChain cadenaDeSeguridad(HttpSecurity http) throws Exception {
         http.authorizeHttpRequests(reglas -> reglas
                         .requestMatchers("/api/autenticacion/iniciar", "/api/autenticacion/olvide",
-                                "/api/autenticacion/restablecer", "/api/autenticacion/restablecer/validar").permitAll()
+                                "/api/autenticacion/restablecer", "/api/autenticacion/restablecer/validar",
+                                "/api/autenticacion/invitacion/*", "/api/autenticacion/unirse",
+                                "/api/autenticacion/confirmar-correo", "/api/autenticacion/reenviar-confirmacion").permitAll()
                         .requestMatchers("/h2-console/**").permitAll()
                         .requestMatchers("/api/jurado/**").hasRole("JUDGE")
                         .requestMatchers("/api/participante/**").hasRole("PARTICIPANT")

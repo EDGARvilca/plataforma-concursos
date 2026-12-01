@@ -10,6 +10,13 @@ public class AppUser {
   /** Nullable: las cuentas anteriores a este campo se consideran activas. */
   private Boolean active;
   @ManyToOne(fetch=FetchType.LAZY) @JoinColumn(name="institution_id") private Institution institution;
+  /** Nulo en las cuentas creadas por el administrador: esas se consideran verificadas. */
+  private Boolean correoVerificado;
+  /** Código con el que creó su cuenta (si se registró solo). Los concursos a los que entró están en AccesoConcurso. */
+  @ManyToOne(fetch=FetchType.LAZY) @JoinColumn(name="invitacion_id") private InvitacionConcurso invitacion;
+  private java.time.LocalDateTime creadoEn;
+  /** Cuándo aceptó la política de privacidad (solo las cuentas que se registran solas). */
+  private java.time.LocalDateTime aceptoPrivacidadEn;
   public AppUser(){}
   public AppUser(String fullName,String email,String password,Role role){this.fullName=fullName;this.email=email;this.password=password;this.role=role;}
   public Long getId(){return id;} public String getFullName(){return fullName;} public void setFullName(String v){fullName=v;}
@@ -17,4 +24,10 @@ public class AppUser {
   public Role getRole(){return role;} public void setRole(Role v){role=v;}
   public boolean isActive(){return active==null||active;} public void setActive(boolean v){active=v;}
   public Institution getInstitution(){return institution;} public void setInstitution(Institution v){institution=v;}
+  public boolean isCorreoVerificado(){return correoVerificado==null||correoVerificado;} public void setCorreoVerificado(boolean v){correoVerificado=v;}
+  public InvitacionConcurso getInvitacion(){return invitacion;} public void setInvitacion(InvitacionConcurso v){invitacion=v;}
+  public java.time.LocalDateTime getCreadoEn(){return creadoEn;} public void setCreadoEn(java.time.LocalDateTime v){creadoEn=v;}
+  public java.time.LocalDateTime getAceptoPrivacidadEn(){return aceptoPrivacidadEn;} public void setAceptoPrivacidadEn(java.time.LocalDateTime v){aceptoPrivacidadEn=v;}
+  /** Quien se registró con un código solo ve los concursos a los que entró con código. */
+  public boolean isRegistradoConCodigo(){return invitacion!=null;}
 }

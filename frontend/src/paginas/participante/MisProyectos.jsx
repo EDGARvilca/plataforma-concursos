@@ -7,6 +7,7 @@ import Insignia from '../../componentes/Insignia.jsx'
 import Mensaje from '../../componentes/Mensaje.jsx'
 import { useCarga } from '../../componentes/useCarga.js'
 import { useSesion } from '../../contexto/ContextoSesion.jsx'
+import AgregarCodigo from './AgregarCodigo.jsx'
 import { claseEstadoProyecto, formatearRango } from '../../utilidades/formato.js'
 
 /** Inicio del participante (WF18): sus proyectos con la etapa en la que van y las convocatorias abiertas. */
@@ -49,6 +50,8 @@ export default function MisProyectos() {
               </div>
             )}
           </section>
+
+          <AgregarCodigo />
 
           <section>
             <h2 className="h5">Convocatorias abiertas</h2>

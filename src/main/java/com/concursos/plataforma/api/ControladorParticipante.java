@@ -12,6 +12,8 @@ import com.concursos.plataforma.service.CompetitionService;
 import com.concursos.plataforma.service.CurrentUserService;
 import com.concursos.plataforma.service.EvaluationService;
 import com.concursos.plataforma.service.ParticipationService;
+import com.concursos.plataforma.service.LimitadorIntentos;
+import com.concursos.plataforma.service.ServicioInvitaciones;
 import com.concursos.plataforma.dto.RankingRow;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -23,6 +25,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -59,15 +62,23 @@ public class ControladorParticipante {
                                     List<Long> misProyectos) {
     }
 
+    public record SolicitudCodigo(String codigo, String apoderado, Boolean autorizaApoderado) {
+    }
+
     private final CurrentUserService usuarioActual;
     private final ParticipationService participacion;
     private final CompetitionService concursos;
     private final EvaluationService evaluaciones;
     private final ArmadorVistas armador;
+    private final ServicioInvitaciones invitaciones;
+    private final LimitadorIntentos limitador;
 
     public ControladorParticipante(CurrentUserService usuarioActual, ParticipationService participacion,
                                    CompetitionService concursos, EvaluationService evaluaciones,
-                                   ArmadorVistas armador) {
+                                   ArmadorVistas armador, ServicioInvitaciones invitaciones,
+                                   LimitadorIntentos limitador) {
+        this.invitaciones = invitaciones;
+        this.limitador = limitador;
         this.usuarioActual = usuarioActual;
         this.participacion = participacion;
         this.concursos = concursos;
@@ -81,13 +92,22 @@ public class ControladorParticipante {
         List<ProyectoConEtapa> proyectos = participacion.submissionsFor(usuario).stream()
                 .map(proyecto -> new ProyectoConEtapa(armador.proyecto(proyecto), etapaDe(proyecto))).toList();
         return new DatosInicio(proyectos,
-                participacion.openCompetitions().stream().map(Vistas::concurso).toList(), ETAPAS);
+                participacion.openCompetitions(usuario).stream().map(Vistas::concurso).toList(), ETAPAS);
+    }
+
+    /** Entrar a otro concurso con su código, ya con la sesión iniciada. */
+    @PostMapping("/codigo")
+    public ConcursoVista agregarCodigo(@RequestBody SolicitudCodigo solicitud, Authentication autenticacion) {
+        AppUser usuario = usuarioActual.require(autenticacion);
+        limitador.exigir("codigo-cuenta:" + usuario.getId(), 20, java.time.Duration.ofMinutes(15));
+        return Vistas.concurso(invitaciones.unirseConCodigo(usuario, solicitud.codigo(), solicitud.apoderado(),
+                Boolean.TRUE.equals(solicitud.autorizaApoderado())));
     }
 
     @GetMapping("/registro")
     public DatosRegistro datosRegistro(@RequestParam(required = false) Long concursoId, Authentication autenticacion) {
         AppUser usuario = usuarioActual.require(autenticacion);
-        List<Competition> abiertas = participacion.openCompetitions();
+        List<Competition> abiertas = participacion.openCompetitions(usuario);
         Competition elegida = abiertas.stream()
                 .filter(concurso -> concursoId == null || concurso.getId().equals(concursoId))
                 .findFirst().orElse(null);
@@ -130,8 +150,8 @@ public class ControladorParticipante {
     }
 
     @GetMapping("/convocatorias/{id}/bases")
-    public ResponseEntity<Resource> descargarBases(@PathVariable Long id) {
-        Competition concurso = participacion.getOpen(id);
+    public ResponseEntity<Resource> descargarBases(@PathVariable Long id, Authentication autenticacion) {
+        Competition concurso = participacion.getOpen(id, usuarioActual.require(autenticacion));
         return Descargas.archivo(participacion.basesFile(concurso), concurso.getBasesOriginalName(), concurso.getBasesContentType());
     }
 

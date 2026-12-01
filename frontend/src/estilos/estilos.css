@@ -682,3 +682,20 @@ h1,
     .resumen-mi-puesto .text-end { text-align: left !important; }
     .table-responsive .table tr.fila-mia { border-color: var(--acento); box-shadow: 0 0 0 2px rgba(171, 138, 88, .25); }
 }
+
+/* Código de invitación: letras grandes y separadas para que se dicte o copie sin errores */
+.codigo-invitacion {
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-weight: 700;
+  letter-spacing: .12em;
+}
+
+/* QR de la invitación: tamaño fijo para que entre al lado del código en compu y centrado en celular */
+.codigo-qr {
+  display: block;
+  width: 150px;
+  height: 150px;
+  border-radius: 8px;
+  border: 1px solid var(--bs-border-color);
+}
+.caja-qr { width: 150px; margin: 0 auto; }

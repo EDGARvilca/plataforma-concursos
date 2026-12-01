@@ -8,6 +8,9 @@ import Cargando from './componentes/Cargando.jsx'
 const Ingreso = lazy(() => import('./paginas/autenticacion/Ingreso.jsx'))
 const OlvideClave = lazy(() => import('./paginas/autenticacion/OlvideClave.jsx'))
 const RestablecerClave = lazy(() => import('./paginas/autenticacion/RestablecerClave.jsx'))
+const Unirse = lazy(() => import('./paginas/autenticacion/Unirse.jsx'))
+const ConfirmarCorreo = lazy(() => import('./paginas/autenticacion/ConfirmarCorreo.jsx'))
+const Privacidad = lazy(() => import('./paginas/autenticacion/Privacidad.jsx'))
 
 const Panel = lazy(() => import('./paginas/organizador/Panel.jsx'))
 const ListaConcursos = lazy(() => import('./paginas/organizador/ListaConcursos.jsx'))
@@ -57,6 +60,10 @@ export default function App() {
         <Route path="/ingreso" element={<Ingreso />} />
         <Route path="/olvide-clave" element={<OlvideClave />} />
         <Route path="/restablecer-clave" element={<RestablecerClave />} />
+        <Route path="/unirse" element={<Unirse />} />
+        <Route path="/unirse/:codigo" element={<Unirse />} />
+        <Route path="/confirmar-correo" element={<ConfirmarCorreo />} />
+        <Route path="/privacidad" element={<Privacidad />} />
 
         {/* Organizador y administrador */}
         <Route path="/panel" element={gestion(<Panel />)} />

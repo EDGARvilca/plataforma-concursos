@@ -129,6 +129,12 @@ const crearDatosIniciales = () => ({
     { id: 7, proyectoId: 4, juradoId: 3 },
     { id: 8, proyectoId: 4, juradoId: 4 },
   ],
+  // Código de invitación de la convocatoria abierta, para probar el registro de participantes
+  invitaciones: [
+    { id: 1, concursoId: 2, codigo: 'OLIM-2026', venceEn: fechaDesdeHoy(45), maximoUsos: 80, dominio: null, requiereApoderado: false, activa: true, creadaEn: momentoDesdeHoy(-1) },
+  ],
+  // Quién entró a qué concurso con código (ver AccesoConcurso en el backend)
+  accesos: [],
   // clave: id de la asignación
   evaluaciones: {
     1: { puntajes: { 1: 18, 2: 17, 3: 19, 4: 18 }, observaciones: 'Muy buen manejo del problema; sustentar mejor los resultados.', enviada: true, fechaEnvio: momentoDesdeHoy(-4) },
@@ -157,6 +163,16 @@ function guardarDatos() {
 }
 
 let bd = cargarDatos()
+// Los datos guardados antes de que existieran las invitaciones no traen esa lista
+if (!bd.invitaciones) bd.invitaciones = crearDatosIniciales().invitaciones
+// Cada concurso al que entra alguien con código es un "acceso"; los datos viejos no lo tenían
+if (!bd.accesos) {
+  bd.accesos = bd.usuarios.filter((u) => u.invitacionId).map((u) => ({
+    id: bd.siguienteId++, usuarioId: u.id, invitacionId: u.invitacionId,
+    concursoId: bd.invitaciones.find((i) => i.id === u.invitacionId)?.concursoId, unidoEn: u.creadoEn ?? null,
+    retirado: false, apoderado: null,
+  }))
+}
 
 /** Vuelve a los datos de ejemplo y cierra la sesión. */
 export function restablecerDatos() {
@@ -377,6 +393,14 @@ function convocatoriaAbierta(concurso) {
   return concurso.estado === 'OPEN' && (!concurso.fechaCierre || concurso.fechaCierre >= fechaDesdeHoy(0))
 }
 
+/** Mismo filtro que el backend: quien creó su cuenta con código solo ve los concursos a los que entró con código. */
+function puedeVer(usuario, concurso) {
+  if (!usuario.invitacionId) return true
+  return bd.accesos.some((a) => a.usuarioId === usuario.id && a.concursoId === concurso.id && !a.retirado)
+}
+
+const convocatoriasDe = (usuario) => bd.concursos.filter((c) => convocatoriaAbierta(c) && puedeVer(usuario, c))
+
 function unirIntegrantes(lista) {
   return (lista ?? []).map((n) => String(n).trim()).filter(Boolean).join(' / ')
 }
@@ -441,7 +465,7 @@ ruta('POST', '/autenticacion/salir', () => {
 })
 
 ruta('POST', '/autenticacion/olvide', () => ({
-  mensaje: 'Esta versión no envía correos: la recuperación de contraseña estará disponible cuando se conecte el servidor.',
+  mensaje: 'Esta versión no envía correos: la recuperación de contraseña funciona cuando la app está conectada al servidor.',
 }))
 ruta('GET', '/autenticacion/restablecer/validar', () => {
   throw error(400, 'El enlace de recuperación no es válido o ya venció')
@@ -449,6 +473,115 @@ ruta('GET', '/autenticacion/restablecer/validar', () => {
 ruta('POST', '/autenticacion/restablecer', () => {
   throw error(400, 'El enlace de recuperación no es válido o ya venció')
 })
+
+// ----- Registro de participantes con código de invitación -----
+const ALFABETO_CODIGO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+
+function normalizarCodigo(codigo) {
+  const limpio = String(codigo ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+  return limpio.length === 8 ? `${limpio.slice(0, 4)}-${limpio.slice(4)}` : limpio
+}
+
+function codigoNuevo() {
+  let codigo
+  do {
+    const azar = crypto.getRandomValues(new Uint32Array(8))
+    const letras = Array.from(azar, (n) => ALFABETO_CODIGO[n % ALFABETO_CODIGO.length]).join('')
+    codigo = `${letras.slice(0, 4)}-${letras.slice(4)}`
+  } while (bd.invitaciones.some((i) => i.codigo === codigo))
+  return codigo
+}
+
+/** Cupos ocupados: los accesos no retirados de ese código. */
+const usosDe = (invitacion) => bd.accesos.filter((a) => a.invitacionId === invitacion.id && !a.retirado).length
+
+/** Mismas reglas que InvitacionConcurso.motivoNoDisponible del backend. */
+function motivoNoDisponible(invitacion) {
+  const concurso = concursoDe(invitacion.concursoId)
+  const hoy = fechaDesdeHoy(0)
+  if (!invitacion.activa) return 'El código fue desactivado por el organizador'
+  if (invitacion.venceEn && hoy > invitacion.venceEn) return 'El código ya venció'
+  if (concurso.fechaCierre && hoy > concurso.fechaCierre) return 'Las inscripciones del concurso ya cerraron'
+  if (invitacion.maximoUsos && usosDe(invitacion) >= invitacion.maximoUsos) return 'El código llegó al máximo de inscritos'
+  if (concurso.estado === 'DRAFT') return 'El concurso todavía no abre inscripciones'
+  if (concurso.estado !== 'OPEN') return 'El concurso ya no recibe inscripciones'
+  return null
+}
+
+function invitacionDisponible(codigo) {
+  const invitacion = bd.invitaciones.find((i) => i.codigo === normalizarCodigo(codigo))
+  exigir(invitacion, 'El código no es válido. Revisa que esté bien escrito.')
+  const motivo = motivoNoDisponible(invitacion)
+  exigir(!motivo, motivo)
+  return invitacion
+}
+
+/** Si el concurso es para menores, exige el nombre y la autorización del apoderado. */
+function apoderadoDe(invitacion, cuerpo) {
+  if (!invitacion.requiereApoderado) return null
+  const nombre = String(cuerpo.apoderado ?? '').trim()
+  exigir(nombre.length >= 3, 'Escribe el nombre completo de tu padre, madre o apoderado')
+  exigir(cuerpo.autorizaApoderado === true, 'Este concurso necesita la autorización de tu padre, madre o apoderado')
+  return nombre
+}
+
+function crearAcceso(usuario, invitacion, apoderado) {
+  bd.accesos.push({
+    id: nuevoId(), usuarioId: usuario.id, invitacionId: invitacion.id, concursoId: invitacion.concursoId,
+    unidoEn: new Date().toISOString(), retirado: false, apoderado,
+  })
+}
+
+ruta('GET', '/autenticacion/invitacion/:codigo', ({ p }) => {
+  const invitacion = invitacionDisponible(decodeURIComponent(p[0]))
+  const concurso = concursoDe(invitacion.concursoId)
+  return {
+    codigo: invitacion.codigo, concurso: concurso.nombre, descripcion: concurso.descripcion,
+    fechaCierre: concurso.fechaCierre, dominio: invitacion.dominio, requiereApoderado: Boolean(invitacion.requiereApoderado),
+  }
+})
+
+ruta('POST', '/autenticacion/unirse', ({ cuerpo }) => {
+  const nombre = String(cuerpo.nombre ?? '').trim()
+  const correo = String(cuerpo.correo ?? '').trim().toLowerCase()
+  exigir(nombre.length >= 3, 'Escribe tu nombre completo')
+  exigir(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(correo), 'Escribe un correo válido')
+  exigir(cuerpo.clave && cuerpo.clave.length >= 8, 'La contraseña requiere al menos 8 caracteres')
+  exigir(cuerpo.clave === cuerpo.confirmacion, 'Las contraseñas no coinciden')
+  exigir(cuerpo.aceptaPrivacidad === true, 'Para crear tu cuenta debes aceptar la política de privacidad')
+  const invitacion = invitacionDisponible(cuerpo.codigo)
+  const apoderado = apoderadoDe(invitacion, cuerpo)
+  exigir(!invitacion.dominio || correo.endsWith('@' + invitacion.dominio), `Este concurso solo acepta correos @${invitacion.dominio}`)
+  exigir(!bd.usuarios.some((u) => u.correo === correo), 'Ya tienes una cuenta con ese correo. Inicia sesión y, en «Mis proyectos», agrega el código de este concurso.')
+  // Sin servidor no hay correos, así que la cuenta queda lista de una vez
+  const ahora = new Date().toISOString()
+  const usuario = {
+    id: nuevoId(), nombre, correo, clave: cuerpo.clave, rol: 'PARTICIPANT', institucionId: null, activo: true,
+    invitacionId: invitacion.id, creadoEn: ahora, aceptoPrivacidadEn: ahora,
+  }
+  bd.usuarios.push(usuario)
+  crearAcceso(usuario, invitacion, apoderado)
+  return { mensaje: 'Cuenta creada.', correo, sinCorreo: true, concursoId: invitacion.concursoId }
+})
+
+ruta('POST', '/autenticacion/confirmar-correo', () => {
+  throw error(400, 'Esta versión no envía correos, así que no hay enlaces que confirmar')
+})
+ruta('POST', '/autenticacion/reenviar-confirmacion', () => ({
+  mensaje: 'Esta versión no envía correos.',
+}))
+
+ruta('POST', '/participante/codigo', ({ cuerpo, usuario }) => {
+  const invitacion = bd.invitaciones.find((i) => i.codigo === normalizarCodigo(cuerpo.codigo))
+  exigir(invitacion, 'El código no es válido. Revisa que esté bien escrito.')
+  const previo = bd.accesos.find((a) => a.usuarioId === usuario.id && a.concursoId === invitacion.concursoId)
+  exigir(!previo, previo?.retirado ? 'El organizador retiró tu acceso a este concurso' : 'Ya estás inscrito en este concurso')
+  invitacionDisponible(cuerpo.codigo)
+  const apoderado = apoderadoDe(invitacion, cuerpo)
+  exigir(!invitacion.dominio || usuario.correo.endsWith('@' + invitacion.dominio), `Este concurso solo acepta correos @${invitacion.dominio}`)
+  crearAcceso(usuario, invitacion, apoderado)
+  return vistaConcurso(concursoDe(invitacion.concursoId))
+}, ['PARTICIPANT'])
 
 // ----- Panel -----
 ruta('GET', '/panel', ({ usuario }) => {
@@ -543,6 +676,82 @@ ruta('POST', '/concursos/:id/bases', ({ p, formulario, usuario }) => {
 }, GESTION)
 
 // ----- Categorías -----
+// ----- Código de invitación del concurso (organizador) -----
+function datosInvitacion(concurso) {
+  const activa = [...bd.invitaciones].reverse().find((i) => i.concursoId === concurso.id && i.activa)
+  const motivo = activa ? motivoNoDisponible(activa) : null
+  return {
+    invitacion: activa ? {
+      id: activa.id, codigo: activa.codigo, venceEn: activa.venceEn, maximoUsos: activa.maximoUsos, usos: usosDe(activa),
+      dominio: activa.dominio, requiereApoderado: Boolean(activa.requiereApoderado), disponible: !motivo, motivo, creadaEn: activa.creadaEn,
+    } : null,
+    registrados: bd.accesos.filter((a) => a.concursoId === concurso.id).sort((a, b) => b.id - a.id).map((a) => {
+      const u = usuarioDe(a.usuarioId)
+      return {
+        id: u.id, nombre: u.nombre, correo: u.correo, activo: u.activo, correoVerificado: true, registradoEn: a.unidoEn,
+        invitacionId: a.invitacionId, retirado: a.retirado,
+        tieneProyecto: bd.proyectos.some((pr) => pr.participanteId === u.id && pr.concursoId === concurso.id), apoderado: a.apoderado,
+      }
+    }),
+  }
+}
+
+/** Valida y limpia las condiciones del código (mismas reglas que el backend). */
+function condicionesDe(cuerpo, ocupados) {
+  exigir(!cuerpo.venceEn || cuerpo.venceEn >= fechaDesdeHoy(0), 'La fecha de vencimiento no puede ser anterior a hoy')
+  const maximo = cuerpo.maximoUsos ?? null
+  exigir(maximo === null || maximo >= 1, 'El máximo de inscritos debe ser al menos 1')
+  exigir(maximo === null || maximo >= ocupados, `Ya hay ${ocupados} inscritos; el máximo no puede ser menor`)
+  const dominio = String(cuerpo.dominio ?? '').trim().toLowerCase().replace(/^@/, '')
+  exigir(!dominio || /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(dominio), 'El dominio no es válido. Escríbelo así: une.edu.pe')
+  return { venceEn: cuerpo.venceEn || null, maximoUsos: maximo, dominio: dominio || null, requiereApoderado: cuerpo.requiereApoderado === true }
+}
+
+ruta('GET', '/concursos/:id/invitacion', ({ p, usuario }) => datosInvitacion(concursoGestionable(p[0], usuario)), GESTION)
+
+ruta('POST', '/concursos/:id/invitacion', ({ p, cuerpo, usuario }) => {
+  const concurso = concursoGestionable(p[0], usuario)
+  exigir(concurso.estado !== 'CLOSED', 'El concurso ya está cerrado, no tiene sentido abrir inscripciones')
+  const condiciones = condicionesDe(cuerpo, 0)
+  bd.invitaciones.filter((i) => i.concursoId === concurso.id).forEach((i) => { i.activa = false })
+  bd.invitaciones.push({
+    id: nuevoId(), concursoId: concurso.id, codigo: codigoNuevo(), ...condiciones, activa: true, creadaEn: new Date().toISOString(),
+  })
+  return datosInvitacion(concurso)
+}, GESTION)
+
+ruta('PUT', '/concursos/:id/invitacion/condiciones', ({ p, cuerpo, usuario }) => {
+  const concurso = concursoGestionable(p[0], usuario)
+  const activa = [...bd.invitaciones].reverse().find((i) => i.concursoId === concurso.id && i.activa)
+  exigir(activa, 'Este concurso no tiene un código activo')
+  Object.assign(activa, condicionesDe(cuerpo, usosDe(activa)))
+  return datosInvitacion(concurso)
+}, GESTION)
+
+ruta('PUT', '/concursos/:id/invitacion/desactivar', ({ p, usuario }) => {
+  const concurso = concursoGestionable(p[0], usuario)
+  bd.invitaciones.filter((i) => i.concursoId === concurso.id).forEach((i) => { i.activa = false })
+  return datosInvitacion(concurso)
+}, GESTION)
+
+ruta('PUT', '/concursos/:id/invitacion/registrados/:uid/retirar', ({ p, cuerpo, usuario }) => {
+  const concurso = concursoGestionable(p[0], usuario)
+  const acceso = bd.accesos.find((a) => a.usuarioId === Number(p[1]) && a.concursoId === concurso.id)
+  exigir(acceso, 'Esa persona no entró con el código de este concurso')
+  exigir(!acceso.retirado, 'Esa persona ya fue retirada del concurso')
+  acceso.retirado = true
+  if (cuerpo.retirarProyecto) {
+    // Saco el proyecto junto con sus asignaciones y calificaciones
+    const proyecto = bd.proyectos.find((pr) => pr.participanteId === acceso.usuarioId && pr.concursoId === concurso.id)
+    if (proyecto) {
+      bd.asignaciones.filter((a) => a.proyectoId === proyecto.id).forEach((a) => { delete bd.evaluaciones[a.id] })
+      bd.asignaciones = bd.asignaciones.filter((a) => a.proyectoId !== proyecto.id)
+      bd.proyectos = bd.proyectos.filter((pr) => pr.id !== proyecto.id)
+    }
+  }
+  return datosInvitacion(concurso)
+}, GESTION)
+
 ruta('GET', '/concursos/:id/categorias', ({ p, usuario }) => {
   const concurso = concursoGestionable(p[0], usuario)
   return categoriasDe(concurso.id).sort((a, b) => a.nombre.localeCompare(b.nombre)).map(vistaCategoria)
@@ -763,12 +972,12 @@ ruta('POST', '/jurado/evaluaciones/:id/enviar', ({ p, cuerpo, usuario }) => {
 ruta('GET', '/participante/inicio', ({ usuario }) => ({
   proyectos: bd.proyectos.filter((p) => p.participanteId === usuario.id).sort((a, b) => b.id - a.id)
     .map((p) => ({ proyecto: vistaProyecto(p), etapa: etapaDe(p) })),
-  convocatoriasAbiertas: bd.concursos.filter(convocatoriaAbierta).map(vistaConcurso),
+  convocatoriasAbiertas: convocatoriasDe(usuario).map(vistaConcurso),
   etapas: ['Inscrito', 'Validado', 'Evaluación', 'Resultado'],
 }), ['PARTICIPANT'])
 
 ruta('GET', '/participante/registro', ({ q, usuario }) => {
-  const abiertas = bd.concursos.filter(convocatoriaAbierta)
+  const abiertas = convocatoriasDe(usuario)
   const idPedido = q.get('concursoId') ? Number(q.get('concursoId')) : null
   const elegida = abiertas.find((c) => !idPedido || c.id === idPedido) || null
   const existente = elegida ? bd.proyectos.find((p) => p.participanteId === usuario.id && p.concursoId === elegida.id) : null
@@ -781,7 +990,8 @@ ruta('GET', '/participante/registro', ({ q, usuario }) => {
 
 ruta('POST', '/participante/registro', ({ formulario, usuario }) => {
   const concurso = concursoDe(formulario.get('concursoId'))
-  exigir(concurso && convocatoriaAbierta(concurso), 'Esta convocatoria no está recibiendo trabajos')
+  exigir(concurso && puedeVer(usuario, concurso), 'Convocatoria no encontrada')
+  exigir(convocatoriaAbierta(concurso), 'Esta convocatoria no está recibiendo trabajos')
   const datos = datosProyecto({
     categoriaId: formulario.get('categoriaId'), titulo: formulario.get('titulo') ?? '', resumen: formulario.get('resumen') ?? '',
     integrantes: formulario.getAll('integrantes'), institucionGrado: formulario.get('institucionGrado') ?? '',

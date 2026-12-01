@@ -5,7 +5,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import com.concursos.plataforma.service.LimitadorIntentos;
 import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.authentication.LockedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -38,6 +40,17 @@ public class ManejadorErrores {
     @ExceptionHandler(DisabledException.class)
     public ResponseEntity<Map<String, String>> cuentaDesactivada(DisabledException error) {
         return respuesta(HttpStatus.UNAUTHORIZED, "Tu cuenta está desactivada, comunícate con el administrador");
+    }
+
+    /** Clave correcta, pero todavía no abre el enlace que le llegó al correo. */
+    @ExceptionHandler(LockedException.class)
+    public ResponseEntity<Map<String, String>> correoSinConfirmar(LockedException error) {
+        return respuesta(HttpStatus.FORBIDDEN, "Aún no confirmas tu correo. Revisa tu bandeja (y la de spam) o pide un enlace nuevo.");
+    }
+
+    @ExceptionHandler(LimitadorIntentos.DemasiadosIntentos.class)
+    public ResponseEntity<Map<String, String>> demasiadosIntentos(LimitadorIntentos.DemasiadosIntentos error) {
+        return respuesta(HttpStatus.TOO_MANY_REQUESTS, error.getMessage());
     }
 
     @ExceptionHandler(AuthenticationException.class)

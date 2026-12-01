@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-C3NtW2Rs.js";var t=e();function n({texto:e,clase:n}){return(0,t.jsx)(`span`,{className:`badge estado ${n}`,children:e})}export{n as t};
