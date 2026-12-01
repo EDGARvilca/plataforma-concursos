@@ -6,8 +6,9 @@ services:
     runtime: docker
     # La región más cercana a Perú; crea la base de Neon también en la costa este de EE. UU.
     region: virginia
-    # El plan gratuito se apaga cuando nadie lo usa; para un concurso real conviene "starter"
-    plan: starter
+    # Plan gratuito: se duerme tras 15 minutos sin visitas y la primera visita tarda en despertarlo.
+    # Para las fechas fuertes de un concurso conviene subir a "starter".
+    plan: free
     healthCheckPath: /actuator/health
     envVars:
       - key: SPRING_PROFILES_ACTIVE
