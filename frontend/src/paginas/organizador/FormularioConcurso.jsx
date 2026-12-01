@@ -7,11 +7,11 @@ import Cargando from '../../componentes/Cargando.jsx'
 import Mensaje from '../../componentes/Mensaje.jsx'
 import { leerPreferencias } from '../../utilidades/preferencias.js'
 
-const ESTADOS = [
+// Un concurso nuevo solo puede nacer como borrador o ya con inscripciones abiertas.
+// Las demás fases se cambian desde su panel de configuración, que revisa el orden y los requisitos.
+const ESTADOS_INICIALES = [
   { valor: 'DRAFT', texto: 'Borrador' },
   { valor: 'OPEN', texto: 'Inscripciones abiertas' },
-  { valor: 'EVALUATION', texto: 'En evaluación' },
-  { valor: 'CLOSED', texto: 'Cerrado' },
 ]
 
 const VACIO = {
@@ -107,12 +107,14 @@ export default function FormularioConcurso() {
             <label className="form-label" htmlFor="fechaCierre">Fecha de cierre</label>
             <input id="fechaCierre" type="date" className="form-control" value={formulario.fechaCierre} onChange={cambiar('fechaCierre')} />
           </div>
-          <div className="col-md-4">
-            <label className="form-label" htmlFor="estado">Estado</label>
-            <select id="estado" className="form-select" value={formulario.estado} onChange={cambiar('estado')}>
-              {ESTADOS.map((e) => <option key={e.valor} value={e.valor}>{e.texto}</option>)}
-            </select>
-          </div>
+          {!id && (
+            <div className="col-md-4">
+              <label className="form-label" htmlFor="estado">Empieza como</label>
+              <select id="estado" className="form-select" value={formulario.estado} onChange={cambiar('estado')}>
+                {ESTADOS_INICIALES.map((e) => <option key={e.valor} value={e.valor}>{e.texto}</option>)}
+              </select>
+            </div>
+          )}
 
           <h2 className="h5 col-12 mt-4 mb-0">Reglas básicas</h2>
           <div className="col-md-4">

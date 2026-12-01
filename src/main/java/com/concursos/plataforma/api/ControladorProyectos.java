@@ -10,6 +10,7 @@ import com.concursos.plataforma.service.CompetitionService;
 import com.concursos.plataforma.service.CurrentUserService;
 import com.concursos.plataforma.service.EvaluationService;
 import com.concursos.plataforma.service.ParticipationService;
+import com.concursos.plataforma.service.ServicioAuditoria;
 import java.util.List;
 import java.util.Map;
 import org.springframework.core.io.Resource;
@@ -51,10 +52,12 @@ public class ControladorProyectos {
     private final ParticipationService participacion;
     private final CurrentUserService usuarioActual;
     private final ArmadorVistas armador;
+    private final ServicioAuditoria auditoria;
 
     public ControladorProyectos(CompetitionService concursos, EvaluationService evaluaciones,
                                 ParticipationService participacion, CurrentUserService usuarioActual,
-                                ArmadorVistas armador) {
+                                ArmadorVistas armador, ServicioAuditoria auditoria) {
+        this.auditoria = auditoria;
         this.concursos = concursos;
         this.evaluaciones = evaluaciones;
         this.participacion = participacion;
@@ -71,9 +74,11 @@ public class ControladorProyectos {
 
     @PostMapping
     public ProyectoVista registrar(@RequestBody SolicitudProyecto solicitud, Authentication autenticacion) {
-        concursos.getManageable(solicitud.concursoId(), usuarioActual.require(autenticacion));
+        var usuario = usuarioActual.require(autenticacion);
+        concursos.getManageable(solicitud.concursoId(), usuario);
         Submission proyecto = concursos.addSubmission(solicitud.concursoId(), solicitud.categoriaId(),
                 solicitud.titulo(), solicitud.resumen(), unir(solicitud.integrantes()), solicitud.institucionGrado());
+        auditoria.registrar(usuario, solicitud.concursoId(), "Proyecto registrado", proyecto.getCode() + " " + proyecto.getTitle());
         return armador.proyecto(proyecto);
     }
 
@@ -89,9 +94,10 @@ public class ControladorProyectos {
     @PutMapping("/{id}")
     public ProyectoVista actualizar(@PathVariable Long id, @RequestBody SolicitudProyecto solicitud,
                                     Authentication autenticacion) {
+        var usuario = usuarioActual.require(autenticacion);
         Submission proyecto = concursos.updateSubmission(id, solicitud.categoriaId(), solicitud.titulo(),
-                solicitud.resumen(), unir(solicitud.integrantes()), solicitud.institucionGrado(),
-                usuarioActual.require(autenticacion));
+                solicitud.resumen(), unir(solicitud.integrantes()), solicitud.institucionGrado(), usuario);
+        auditoria.registrar(usuario, proyecto.getCompetition().getId(), "Proyecto editado", proyecto.getCode() + " " + proyecto.getTitle());
         return armador.proyecto(proyecto);
     }
 

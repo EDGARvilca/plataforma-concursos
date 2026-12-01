@@ -1,0 +1,41 @@
+# Cada vez que subo cambios (o abro un pull request) GitHub corre todas las pruebas.
+# Si algo se rompe, aparece una ✗ roja en el commit antes de que llegue a producción.
+name: Pruebas
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Pruebas del servidor (Spring Boot)
+        run: ./mvnw -B test
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Pruebas del frontend (Vitest)
+        run: npm test
+      - name: Revisión de seguridad de las librerías que llegan al usuario
+        run: npm audit --omit=dev --audit-level=high
+      - name: Compila la versión con servidor y la de GitHub Pages
+        run: npm run build && npm run build:web

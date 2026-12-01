@@ -5,6 +5,7 @@ import { useSesion } from '../../contexto/ContextoSesion.jsx'
 import Pagina from '../../componentes/Pagina.jsx'
 import EncabezadoPagina from '../../componentes/EncabezadoPagina.jsx'
 import Mensaje from '../../componentes/Mensaje.jsx'
+import HistorialCambios from '../../componentes/HistorialCambios.jsx'
 import { guardarPreferencias, leerPreferencias } from '../../utilidades/preferencias.js'
 
 /**
@@ -156,6 +157,9 @@ export default function Configuracion() {
             </div></div>
           </div>
         )}
+      </div>
+      <div className="mt-3">
+        <HistorialCambios ruta="/administracion/historial" titulo="Historial de toda la plataforma" />
       </div>
     </Pagina>
   )

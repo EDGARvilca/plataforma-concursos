@@ -84,7 +84,10 @@ export default function AsignacionJurados() {
       const resultado = await api.actualizar(`/concursos/${id}/asignaciones`, cambios)
       let texto = `Asignaciones guardadas: ${resultado.asignadas} nuevas, ${resultado.quitadas} quitadas`
       if (resultado.bloqueadas > 0) texto += ` (${resultado.bloqueadas} no se pueden quitar porque ya tienen evaluación iniciada)`
-      setMensaje({ tipo: 'exito', texto })
+      // Los conflictos de interés no se asignan: aviso cuáles fueron para que elija otro jurado
+      if (resultado.conflictos?.length > 0) texto += `. No se asignó por conflicto de interés: ${resultado.conflictos.join('; ')}`
+      // Con conflictos dejo el aviso fijo (los de éxito se borran solos a los 3 segundos)
+      setMensaje({ tipo: resultado.conflictos?.length > 0 ? 'error' : 'exito', texto })
       await recargar()
     } catch (fallo) {
       setMensaje({ tipo: 'error', texto: fallo.message })

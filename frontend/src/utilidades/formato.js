@@ -40,3 +40,7 @@ export function claseEstadoAsignacion(estado) {
 export function formatearNumero(valor, decimales = 1) {
   return Number(valor ?? 0).toFixed(decimales)
 }
+/** "1º" o "2º (empate)": los empates comparten puesto, no se deciden al azar. */
+export function etiquetaPuesto(fila) {
+  return `${fila.puesto}º${fila.empate ? ' (empate)' : ''}`
+}

@@ -285,6 +285,14 @@ class ServicioInvitacionesTest {
     }
 
     @Test
+    void noGeneraCodigosCuandoLasInscripcionesYaTerminaron() {
+        concurso.setStatus(CompetitionStatus.EVALUATION);
+
+        assertThatThrownBy(() -> servicio.generar(concurso, new Condiciones(null, null, null, false), new AppUser()))
+                .hasMessageContaining("ya terminaron");
+    }
+
+    @Test
     void noGeneraConFechaPasadaNiTopeCero() {
         assertThatThrownBy(() -> servicio.generar(concurso, new Condiciones(HOY.minusDays(1), null, null, false), new AppUser()))
                 .hasMessageContaining("anterior a hoy");

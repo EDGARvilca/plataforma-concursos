@@ -6,6 +6,7 @@ import com.concursos.plataforma.model.Competition;
 import com.concursos.plataforma.model.InvitacionConcurso;
 import com.concursos.plataforma.service.CompetitionService;
 import com.concursos.plataforma.service.CurrentUserService;
+import com.concursos.plataforma.service.ServicioAuditoria;
 import com.concursos.plataforma.service.ServicioInvitaciones;
 import com.concursos.plataforma.service.ServicioInvitaciones.Condiciones;
 import java.time.Clock;
@@ -57,9 +58,11 @@ public class ControladorInvitaciones {
     private final ServicioInvitaciones invitaciones;
     private final CurrentUserService usuarioActual;
     private final Clock reloj;
+    private final ServicioAuditoria auditoria;
 
     public ControladorInvitaciones(CompetitionService concursos, ServicioInvitaciones invitaciones,
-                                   CurrentUserService usuarioActual, Clock reloj) {
+                                   CurrentUserService usuarioActual, Clock reloj, ServicioAuditoria auditoria) {
+        this.auditoria = auditoria;
         this.concursos = concursos;
         this.invitaciones = invitaciones;
         this.usuarioActual = usuarioActual;
@@ -77,7 +80,8 @@ public class ControladorInvitaciones {
                                    Authentication autenticacion) {
         AppUser usuario = usuarioActual.require(autenticacion);
         Competition concurso = concursos.getManageable(id, usuario);
-        invitaciones.generar(concurso, solicitud.condiciones(), usuario);
+        InvitacionConcurso nueva = invitaciones.generar(concurso, solicitud.condiciones(), usuario);
+        auditoria.registrar(usuario, id, "Código de invitación generado", nueva.getCodigo() + " · " + condiciones(nueva));
         return datos(concurso);
     }
 
@@ -85,25 +89,39 @@ public class ControladorInvitaciones {
     @PutMapping("/condiciones")
     public DatosInvitacion editarCondiciones(@PathVariable Long id, @RequestBody SolicitudInvitacion solicitud,
                                              Authentication autenticacion) {
-        Competition concurso = gestionable(id, autenticacion);
-        invitaciones.editarCondiciones(concurso, solicitud.condiciones());
+        AppUser usuario = usuarioActual.require(autenticacion);
+        Competition concurso = concursos.getManageable(id, usuario);
+        InvitacionConcurso editada = invitaciones.editarCondiciones(concurso, solicitud.condiciones());
+        auditoria.registrar(usuario, id, "Condiciones del código editadas", editada.getCodigo() + " · " + condiciones(editada));
         return datos(concurso);
     }
 
     @PutMapping("/desactivar")
     public DatosInvitacion desactivar(@PathVariable Long id, Authentication autenticacion) {
-        Competition concurso = gestionable(id, autenticacion);
+        AppUser usuario = usuarioActual.require(autenticacion);
+        Competition concurso = concursos.getManageable(id, usuario);
         invitaciones.desactivar(concurso);
+        auditoria.registrar(usuario, id, "Código de invitación desactivado", null);
         return datos(concurso);
     }
 
     @PutMapping("/registrados/{usuarioId}/retirar")
     public DatosInvitacion retirar(@PathVariable Long id, @PathVariable Long usuarioId,
                                    @RequestBody(required = false) SolicitudRetiro solicitud, Authentication autenticacion) {
-        Competition concurso = gestionable(id, autenticacion);
+        AppUser usuario = usuarioActual.require(autenticacion);
+        Competition concurso = concursos.getManageable(id, usuario);
         boolean conProyecto = solicitud != null && Boolean.TRUE.equals(solicitud.retirarProyecto());
-        invitaciones.retirar(concurso, usuarioId, conProyecto);
+        AppUser retirado = invitaciones.retirar(concurso, usuarioId, conProyecto);
+        auditoria.registrar(usuario, id, conProyecto ? "Participante y proyecto retirados" : "Participante retirado",
+                retirado.getFullName() + " · " + retirado.getEmail());
         return datos(concurso);
+    }
+
+    private static String condiciones(InvitacionConcurso i) {
+        return "vence: " + (i.getVenceEn() == null ? "sin fecha" : i.getVenceEn())
+                + " · tope: " + (i.getMaximoUsos() == null ? "sin tope" : i.getMaximoUsos())
+                + " · dominio: " + (i.getDominioPermitido() == null ? "cualquiera" : i.getDominioPermitido())
+                + (i.isRequiereApoderado() ? " · con apoderado" : "");
     }
 
     private Competition gestionable(Long id, Authentication autenticacion) {

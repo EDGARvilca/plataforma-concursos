@@ -52,7 +52,10 @@ export default function Resultados() {
                 <tbody>
                   {ranking.map((fila) => (
                     <tr key={fila.proyectoId}>
-                      <td><span className={`puesto puesto-${fila.puesto}`}>{fila.puesto}</span></td>
+                      <td>
+                        <span className={`puesto puesto-${fila.puesto}`}>{fila.puesto}</span>
+                        {fila.empate && <small className="d-block text-secondary">empate</small>}
+                      </td>
                       <td><div className="fw-semibold">{fila.titulo}</div><div className="small text-secondary">{fila.integrantes}</div></td>
                       <td className="small">{fila.categoria}</td>
                       <td>{fila.evaluacionesEnviadas} / {fila.juradosAsignados}</td>

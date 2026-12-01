@@ -4,6 +4,7 @@ import Mensaje from '../../componentes/Mensaje.jsx'
 import Insignia from '../../componentes/Insignia.jsx'
 import CodigoQR from '../../componentes/CodigoQR.jsx'
 import { useCarga } from '../../componentes/useCarga.js'
+import { useMostrarMas } from '../../componentes/useMostrarMas.jsx'
 import { formatearFecha, formatearFechaHora } from '../../utilidades/formato.js'
 
 /** Enlace completo para compartir. Sin servidor la app usa rutas con # (ver main.jsx). */
@@ -146,6 +147,7 @@ export default function InvitacionParticipantes({ concurso }) {
   const [mensaje, setMensaje] = useState({ tipo: 'exito', texto: '' })
   // null, 'condiciones' o 'nuevo': qué formulario está abierto
   const [editando, setEditando] = useState(null)
+  const { visibles: inscritosEnPantalla, boton: botonMostrarMas } = useMostrarMas(datos?.registrados ?? [])
 
   async function ejecutar(accion, textoExito) {
     try {
@@ -259,6 +261,8 @@ export default function InvitacionParticipantes({ concurso }) {
               </>
             )}
           </>
+        ) : !['DRAFT', 'OPEN'].includes(concurso.estado) ? (
+          <p className="text-secondary small mb-0">Las inscripciones de este concurso ya terminaron, así que no hace falta un código.</p>
         ) : (
           <FormularioCondiciones inicial={valoresDe(null, concurso.fechaCierre)} textoBoton="Generar código"
                                  alGuardar={(cuerpo) => ejecutar(() => api.enviar(ruta, cuerpo), 'Código generado, ya puedes compartirlo')} />
@@ -271,7 +275,7 @@ export default function InvitacionParticipantes({ concurso }) {
               <table className="table table-sm align-middle mb-0">
                 <thead><tr><th>Nombre</th><th>Correo</th><th>Fecha</th><th>Estado</th><th /></tr></thead>
                 <tbody>
-                  {registrados.map((persona) => (
+                  {inscritosEnPantalla.map((persona) => (
                     <FilaInscrito key={persona.id} persona={persona}
                                   alRetirar={(p, conProyecto) => ejecutar(
                                     () => api.actualizar(`${ruta}/registrados/${p.id}/retirar`, { retirarProyecto: conProyecto }),
@@ -279,6 +283,7 @@ export default function InvitacionParticipantes({ concurso }) {
                   ))}
                 </tbody>
               </table>
+              {botonMostrarMas}
             </div>
           </>
         )}

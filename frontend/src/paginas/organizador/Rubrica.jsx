@@ -58,6 +58,11 @@ export default function Rubrica() {
               </span>
             </div>
           </div>
+          {!datos.editable && (
+            <div className="alert alert-warning small">
+              La evaluación ya empezó, así que la rúbrica quedó fija: cambiarla ahora alteraría las notas que ya pusieron los jurados.
+            </div>
+          )}
 
           <div className="row g-3">
             <div className="col-xl-8">
@@ -76,7 +81,9 @@ export default function Rubrica() {
                             <td>{criterio.puntajeMaximo}</td>
                             <td>{criterio.peso}%</td>
                             <td className="text-end">
-                              <button className="btn btn-outline-secondary btn-sm" type="button" onClick={() => setEdicion(criterio)}>Editar</button>
+                              {datos.editable && (
+                                <button className="btn btn-outline-secondary btn-sm" type="button" onClick={() => setEdicion(criterio)}>Editar</button>
+                              )}
                             </td>
                           </tr>
                         ))}
@@ -87,7 +94,7 @@ export default function Rubrica() {
               </div></div>
             </div>
 
-            <div className="col-xl-4">
+            {datos.editable && <div className="col-xl-4">
               <form className="card" onSubmit={guardar}>
                 <div className="card-body">
                   <h2 className="h5">{edicion.id ? 'Editar criterio' : '+ Agregar criterio'}</h2>
@@ -119,7 +126,7 @@ export default function Rubrica() {
                   </div>
                 </div>
               </form>
-            </div>
+            </div>}
           </div>
         </>
       )}

@@ -60,8 +60,13 @@ public class SecurityConfig {
                         .requestMatchers("/api/autenticacion/iniciar", "/api/autenticacion/olvide",
                                 "/api/autenticacion/restablecer", "/api/autenticacion/restablecer/validar",
                                 "/api/autenticacion/invitacion/*", "/api/autenticacion/unirse",
-                                "/api/autenticacion/confirmar-correo", "/api/autenticacion/reenviar-confirmacion").permitAll()
-                        .requestMatchers("/h2-console/**").permitAll()
+                                "/api/autenticacion/confirmar-correo", "/api/autenticacion/reenviar-confirmacion",
+                                "/api/autenticacion/configuracion").permitAll()
+                        // Render pregunta aquí si la app está viva; no muestra ningún detalle interno
+                        .requestMatchers("/actuator/health").permitAll()
+                        .requestMatchers("/actuator/**").denyAll()
+                        // La consola de H2 viene apagada; si alguien la prende en su compu, igual solo entra un administrador
+                        .requestMatchers("/h2-console/**").hasRole("ADMIN")
                         .requestMatchers("/api/jurado/**").hasRole("JUDGE")
                         .requestMatchers("/api/participante/**").hasRole("PARTICIPANT")
                         .requestMatchers("/api/administracion/**").hasRole("ADMIN")

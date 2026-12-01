@@ -10,6 +10,7 @@ import com.concursos.plataforma.service.CompetitionService;
 import com.concursos.plataforma.service.CurrentUserService;
 import com.concursos.plataforma.service.EvaluationService;
 import com.concursos.plataforma.service.ParticipationService;
+import com.concursos.plataforma.service.ServicioAuditoria;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,10 +53,12 @@ public class ControladorJurado {
     private final EvaluationService evaluaciones;
     private final ParticipationService participacion;
     private final ArmadorVistas armador;
+    private final ServicioAuditoria auditoria;
 
     public ControladorJurado(CurrentUserService usuarioActual, EvaluationService evaluaciones,
                              ParticipationService participacion, CompetitionService concursos,
-                             ArmadorVistas armador) {
+                             ArmadorVistas armador, ServicioAuditoria auditoria) {
+        this.auditoria = auditoria;
         this.usuarioActual = usuarioActual;
         this.evaluaciones = evaluaciones;
         this.participacion = participacion;
@@ -99,9 +102,14 @@ public class ControladorJurado {
     @PostMapping("/evaluaciones/{id}/enviar")
     public DatosEvaluacion enviar(@PathVariable Long id, @RequestBody SolicitudEvaluacion solicitud,
                                   Authentication autenticacion) {
-        JudgeAssignment asignacion = evaluaciones.getAssignment(id, usuarioActual.require(autenticacion));
+        var jurado = usuarioActual.require(autenticacion);
+        JudgeAssignment asignacion = evaluaciones.getAssignment(id, jurado);
         evaluaciones.submit(asignacion, solicitud.observaciones(), puntajesSeguros(solicitud));
-        return armarEvaluacion(asignacion);
+        DatosEvaluacion datos = armarEvaluacion(asignacion);
+        var proyecto = asignacion.getSubmission();
+        auditoria.registrar(jurado, proyecto.getCompetition().getId(), "Evaluación enviada",
+                proyecto.getCode() + " " + proyecto.getTitle() + " · " + String.format("%.2f", datos.puntajeFinal()) + " %");
+        return datos;
     }
 
     private DatosEvaluacion armarEvaluacion(JudgeAssignment asignacion) {

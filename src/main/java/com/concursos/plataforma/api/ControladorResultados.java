@@ -51,7 +51,7 @@ public class ControladorResultados {
         List<RankingRow> ranking = evaluaciones.ranking(concurso);
         List<FilaRankingVista> filas = new ArrayList<>();
         for (int i = 0; i < ranking.size(); i++) {
-            filas.add(Vistas.filaRanking(ranking.get(i), i + 1));
+            filas.add(Vistas.filaRanking(ranking.get(i)));
         }
         return new DatosResultados(Vistas.concurso(concurso),
                 concursos.listFor(usuario).stream().map(Vistas::concurso).toList(),

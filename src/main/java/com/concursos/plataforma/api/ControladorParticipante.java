@@ -177,7 +177,7 @@ public class ControladorParticipante {
             if (publicado) {
                 List<RankingRow> ranking = evaluaciones.ranking(concurso);
                 for (int i = 0; i < ranking.size(); i++) {
-                    filas.add(Vistas.filaRanking(ranking.get(i), i + 1));
+                    filas.add(Vistas.filaRanking(ranking.get(i)));
                 }
             }
             resultados.add(new ResultadoConcurso(Vistas.concurso(concurso), publicado, filas, misProyectos));

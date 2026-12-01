@@ -1,0 +1,16 @@
+# GitHub revisa cada semana si alguna librería tiene una versión nueva con arreglos de seguridad
+# y abre un pull request para actualizarla. Yo decido si lo acepto después de ver que las pruebas pasan.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

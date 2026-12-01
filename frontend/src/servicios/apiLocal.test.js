@@ -1,0 +1,95 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { pedirLocal, restablecerDatos } from './apiLocal.js'
+
+// La versión sin servidor (GitHub Pages) tiene que respetar las mismas reglas que el backend.
+const pedir = (ruta, metodo = 'GET', cuerpo) => pedirLocal(ruta, { metodo, cuerpo })
+const entrar = (correo, clave) => pedir('/autenticacion/iniciar', 'POST', { correo, clave })
+const comoOrganizador = () => entrar('organizador@demo.pe', 'Org123*')
+
+/** Arma un concurso con un criterio, dos proyectos iguales y un jurado; lo deja en evaluación. */
+async function concursoListoParaEvaluar() {
+  await comoOrganizador()
+  const concurso = await pedir('/concursos', 'POST', { nombre: 'Prueba de empate', estado: 'OPEN', minimoJurados: 1 })
+  await pedir(`/concursos/${concurso.id}/rubrica`, 'POST', { nombre: 'Calidad', puntajeMaximo: 20, peso: 100 })
+  const a = await pedir('/proyectos', 'POST', { concursoId: concurso.id, titulo: 'Proyecto A', integrantes: ['Ana'] })
+  const b = await pedir('/proyectos', 'POST', { concursoId: concurso.id, titulo: 'Proyecto B', integrantes: ['Beto'] })
+  // jurado@demo.pe es el usuario 3
+  await pedir(`/concursos/${concurso.id}/asignaciones`, 'PUT', { asignar: [`${a.id}:3`, `${b.id}:3`] })
+  await pedir(`/concursos/${concurso.id}/estado`, 'PUT', { estado: 'EVALUATION' })
+  return { concurso, a, b }
+}
+
+async function calificarComoJurado(nombreConcurso, nota) {
+  await entrar('jurado@demo.pe', 'Jurado123*')
+  const { asignaciones } = await pedir('/jurado/asignaciones')
+  // Las asignaciones traen el nombre del concurso; mi concurso de prueba se llama distinto a los de ejemplo
+  const mias = asignaciones.filter((x) => x.concurso === nombreConcurso)
+  const criterio = (await pedir(`/jurado/evaluaciones/${mias[0].id}`)).criterios[0]
+  for (const asignacion of mias) {
+    await pedir(`/jurado/evaluaciones/${asignacion.id}/enviar`, 'POST', { puntajes: { [criterio.id]: nota }, observaciones: '' })
+  }
+  return mias
+}
+
+describe('reglas de la versión sin servidor', () => {
+  beforeEach(() => restablecerDatos())
+
+  it('muestra las cuentas de prueba solo porque es la demo', async () => {
+    expect(await pedir('/autenticacion/configuracion')).toEqual({ cuentasDemo: true })
+  })
+
+  it('no deja saltar ni retroceder fases', async () => {
+    await comoOrganizador()
+    // El concurso 1 de ejemplo está en evaluación
+    await expect(pedir('/concursos/1/estado', 'PUT', { estado: 'OPEN' })).rejects.toThrow('No se puede pasar')
+    // El concurso 2 está abierto, con rúbrica, pero todavía sin proyectos: no se puede evaluar
+    await expect(pedir('/concursos/2/estado', 'PUT', { estado: 'EVALUATION' })).rejects.toThrow('proyectos')
+  })
+
+  it('congela la rúbrica durante la evaluación', async () => {
+    await comoOrganizador()
+    const rubrica = await pedir('/concursos/1/rubrica')
+    expect(rubrica.editable).toBe(false)
+    await expect(pedir('/concursos/1/rubrica', 'POST', { nombre: 'Nuevo', puntajeMaximo: 10, peso: 5 })).rejects.toThrow('ya no se puede cambiar')
+  })
+
+  it('empata a quienes sacan exactamente lo mismo y registra todo en el historial', async () => {
+    const { concurso } = await concursoListoParaEvaluar()
+    await calificarComoJurado(concurso.nombre, 15)
+
+    await comoOrganizador()
+    const { ranking } = await pedir(`/resultados/${concurso.id}`)
+    expect(ranking.map((f) => f.puesto)).toEqual([1, 1])
+    expect(ranking.every((f) => f.empate)).toBe(true)
+
+    const historial = await pedir(`/concursos/${concurso.id}/historial`)
+    const acciones = historial.map((r) => r.accion)
+    expect(acciones).toContain('Cambio de fase')
+    expect(acciones).toContain('Evaluación enviada')
+  })
+
+  it('no deja reenviar una evaluación ni calificar fuera de la fase de evaluación', async () => {
+    const { concurso } = await concursoListoParaEvaluar()
+    const [asignacion] = await calificarComoJurado(concurso.nombre, 12)
+    await expect(pedir(`/jurado/evaluaciones/${asignacion.id}/enviar`, 'POST', { puntajes: {}, observaciones: '' }))
+      .rejects.toThrow('ya fue enviada')
+
+    await comoOrganizador()
+    await pedir(`/concursos/${concurso.id}/estado`, 'PUT', { estado: 'CLOSED' })
+    await entrar('jurado@demo.pe', 'Jurado123*')
+    await expect(pedir(`/jurado/evaluaciones/${asignacion.id}/borrador`, 'PUT', { puntajes: {}, observaciones: '' }))
+      .rejects.toThrow('Solo se puede calificar')
+  })
+
+  it('no asigna un jurado de la misma institución del proyecto', async () => {
+    await comoOrganizador()
+    const concurso = await pedir('/concursos', 'POST', { nombre: 'Conflictos', estado: 'OPEN' })
+    // jurado@demo.pe pertenece al Colegio Santa Rosa
+    const proyecto = await pedir('/proyectos', 'POST', {
+      concursoId: concurso.id, titulo: 'Del mismo colegio', integrantes: ['Ana'], institucionGrado: 'Colegio Santa Rosa – 5.º',
+    })
+    const resultado = await pedir(`/concursos/${concurso.id}/asignaciones`, 'PUT', { asignar: [`${proyecto.id}:3`] })
+    expect(resultado.asignadas).toBe(0)
+    expect(resultado.conflictos[0]).toContain('misma institución')
+  })
+})

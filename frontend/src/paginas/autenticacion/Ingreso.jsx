@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { INICIO_POR_ROL, useSesion } from '../../contexto/ContextoSesion.jsx'
 import { api } from '../../servicios/api.js'
@@ -26,6 +26,11 @@ export default function Ingreso() {
   // 403 = la clave está bien pero falta confirmar el correo: ahí ofrezco reenviar el enlace
   const [sinConfirmar, setSinConfirmar] = useState(false)
   const [aviso, setAviso] = useState('')
+  // Los botones de cuentas de prueba solo aparecen si el servidor lo permite (en producción no hay cuentas demo)
+  const [cuentasDemo, setCuentasDemo] = useState(false)
+  useEffect(() => {
+    api.obtener('/autenticacion/configuracion').then((c) => setCuentasDemo(c.cuentasDemo)).catch(() => setCuentasDemo(false))
+  }, [])
   // Si viene de registrarse con un código, después del login lo llevo directo a inscribir su proyecto
   const concursoPendiente = parametros.get('concurso')
 
@@ -125,6 +130,7 @@ export default function Ingreso() {
                 <Link to="/unirse" className="fw-semibold">Crear mi cuenta de participante</Link>
               </div>
 
+              {cuentasDemo && <>
               <hr className="my-4" />
               <small className="etiqueta-seccion">Cuentas de prueba</small>
               <div className="row g-2 mt-1">
@@ -138,6 +144,7 @@ export default function Ingreso() {
                   </div>
                 ))}
               </div>
+              </>}
             </div>
           </div>
         </section>

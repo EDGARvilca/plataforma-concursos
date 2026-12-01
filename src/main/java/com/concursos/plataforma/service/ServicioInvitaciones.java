@@ -107,8 +107,8 @@ public class ServicioInvitaciones {
 
     /** Crea un código nuevo y desactiva el que hubiera antes (por si se filtró). */
     public InvitacionConcurso generar(Competition concurso, Condiciones condiciones, AppUser creador) {
-        if (concurso.getStatus() == CompetitionStatus.CLOSED) {
-            throw new IllegalArgumentException("El concurso ya está cerrado, no tiene sentido abrir inscripciones");
+        if (concurso.getStatus() == CompetitionStatus.EVALUATION || concurso.getStatus() == CompetitionStatus.CLOSED) {
+            throw new IllegalArgumentException("Las inscripciones de este concurso ya terminaron, no tiene sentido generar un código");
         }
         validarCondiciones(condiciones, 0);
         invitaciones.findByConcursoAndActivaTrue(concurso).forEach(anterior -> anterior.setActiva(false));
@@ -142,7 +142,7 @@ public class ServicioInvitaciones {
      * Retira a alguien del concurso: deja de verlo, su cupo se libera y no puede volver a entrar con el código.
      * Si se pide, también se retira su proyecto (con sus calificaciones). Su cuenta sigue para los otros concursos.
      */
-    public void retirar(Competition concurso, Long usuarioId, boolean retirarProyecto) {
+    public AppUser retirar(Competition concurso, Long usuarioId, boolean retirarProyecto) {
         AppUser usuario = usuarios.findById(usuarioId)
                 .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado"));
         AccesoConcurso acceso = accesos.findByUsuarioAndConcurso(usuario, concurso)
@@ -157,6 +157,7 @@ public class ServicioInvitaciones {
         if (retirarProyecto) {
             proyectos.findByParticipantAndCompetition(usuario, concurso).ifPresent(participacion::withdraw);
         }
+        return usuario;
     }
 
     // ---------------- Lado del participante ----------------

@@ -1,81 +1,102 @@
 package com.concursos.plataforma.service;
 
 import com.concursos.plataforma.dto.StoredFile;
+import com.concursos.plataforma.service.almacen.AlmacenArchivos;
+import java.io.BufferedInputStream;
 import java.io.IOException;
-import java.nio.file.Files;
+import java.io.InputStream;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.text.Normalizer;
+import java.util.Arrays;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
-import org.springframework.core.io.UrlResource;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+/**
+ * Recibe los archivos que se suben y los valida antes de guardarlos:
+ * tamaño, extensión permitida y que el contenido sea de verdad lo que dice ser
+ * (un ".pdf" tiene que empezar como PDF; un ".docx" como documento de Office, etc.).
+ * Dónde se guardan lo decide AlmacenArchivos (carpeta local o Cloudflare R2).
+ */
 @Service
 public class FileStorageService {
 
-    private static final Set<String> ALLOWED_EXTENSIONS = Set.of("pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx", "zip");
-    private final Path root;
+    private static final long MAXIMO = 25L * 1024 * 1024;
+    private static final Set<String> CARPETAS = Set.of("bases", "submissions");
 
-    public FileStorageService(@Value("${app.storage.location:./data/uploads}") String location) throws IOException {
-        root = Path.of(location).toAbsolutePath().normalize();
-        Files.createDirectories(root.resolve("bases"));
-        Files.createDirectories(root.resolve("submissions"));
+    // Firmas de los primeros bytes de cada formato
+    private static final byte[] PDF = {'%', 'P', 'D', 'F'};
+    private static final byte[] ZIP = {'P', 'K', 3, 4};                                       // docx, xlsx, pptx y zip
+    private static final byte[] OLE = {(byte) 0xD0, (byte) 0xCF, 0x11, (byte) 0xE0};           // doc, xls y ppt antiguos
+
+    /** Extensión → firma esperada y tipo con el que se descarga (no confío en el que manda el navegador). */
+    record Formato(byte[] firma, String tipo) {
+    }
+
+    static final Map<String, Formato> FORMATOS = Map.of(
+            "pdf", new Formato(PDF, "application/pdf"),
+            "doc", new Formato(OLE, "application/msword"),
+            "docx", new Formato(ZIP, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+            "ppt", new Formato(OLE, "application/vnd.ms-powerpoint"),
+            "pptx", new Formato(ZIP, "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+            "xls", new Formato(OLE, "application/vnd.ms-excel"),
+            "xlsx", new Formato(ZIP, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            "zip", new Formato(ZIP, "application/zip"));
+
+    private final AlmacenArchivos almacen;
+
+    public FileStorageService(AlmacenArchivos almacen) {
+        this.almacen = almacen;
     }
 
     public StoredFile store(MultipartFile file, String folder) {
         if (file == null || file.isEmpty()) throw new IllegalArgumentException("Selecciona un archivo para continuar");
-        if (file.getSize() > 25L * 1024 * 1024) throw new IllegalArgumentException("El archivo supera el límite de 25 MB");
+        if (file.getSize() > MAXIMO) throw new IllegalArgumentException("El archivo supera el límite de 25 MB");
+        exigirCarpeta(folder);
         String original = sanitize(file.getOriginalFilename());
         String extension = extension(original);
-        if (!ALLOWED_EXTENSIONS.contains(extension)) throw new IllegalArgumentException("Formato no permitido. Usa PDF, Office o ZIP");
+        Formato formato = FORMATOS.get(extension);
+        if (formato == null) throw new IllegalArgumentException("Formato no permitido. Usa PDF, Office o ZIP");
+
         String stored = UUID.randomUUID() + "." + extension;
-        Path directory = safeDirectory(folder);
-        Path destination = directory.resolve(stored).normalize();
-        if (!destination.startsWith(directory)) throw new IllegalArgumentException("Ruta de archivo no válida");
-        try (var input = file.getInputStream()) {
-            Files.copy(input, destination, StandardCopyOption.REPLACE_EXISTING);
+        try (InputStream entrada = new BufferedInputStream(file.getInputStream())) {
+            exigirFirma(entrada, formato, extension);
+            almacen.guardar(folder, stored, entrada, file.getSize(), formato.tipo());
         } catch (IOException exception) {
             throw new IllegalStateException("No se pudo guardar el archivo", exception);
         }
-        String contentType = file.getContentType() == null ? "application/octet-stream" : file.getContentType();
-        return new StoredFile(original, stored, contentType, file.getSize());
+        return new StoredFile(original, stored, formato.tipo(), file.getSize());
     }
 
     public Resource load(String folder, String storedName) {
         if (storedName == null || storedName.isBlank()) throw new IllegalArgumentException("Archivo no disponible");
-        Path directory = safeDirectory(folder);
-        Path file = directory.resolve(storedName).normalize();
-        if (!file.startsWith(directory)) throw new IllegalArgumentException("Ruta de archivo no válida");
-        try {
-            Resource resource = new UrlResource(file.toUri());
-            if (!resource.exists() || !resource.isReadable()) throw new IllegalArgumentException("El archivo ya no está disponible");
-            return resource;
-        } catch (IOException exception) {
-            throw new IllegalStateException("No se pudo leer el archivo", exception);
-        }
+        exigirCarpeta(folder);
+        return almacen.leer(folder, storedName);
     }
 
     /** Borra un archivo guardado. Si ya no estaba o no se puede borrar, sigo: no es motivo para fallar. */
     public void deleteQuietly(String folder, String storedName) {
-        if (storedName == null || storedName.isBlank()) return;
-        Path directory = safeDirectory(folder);
-        Path file = directory.resolve(storedName).normalize();
-        if (!file.startsWith(directory)) return;
-        try {
-            Files.deleteIfExists(file);
-        } catch (IOException ignored) {
-            // queda un archivo huérfano en disco, pero el proyecto ya no existe
+        if (storedName == null || storedName.isBlank() || !CARPETAS.contains(folder)) return;
+        almacen.borrar(folder, storedName);
+    }
+
+    /** Lee los primeros bytes sin consumirlos (mark/reset) y los compara con la firma del formato. */
+    static void exigirFirma(InputStream entrada, Formato formato, String extension) throws IOException {
+        byte[] inicio = new byte[formato.firma().length];
+        entrada.mark(inicio.length);
+        int leidos = entrada.readNBytes(inicio, 0, inicio.length);
+        entrada.reset();
+        if (leidos < inicio.length || !Arrays.equals(inicio, formato.firma())) {
+            throw new IllegalArgumentException("El archivo no es un ." + extension + " válido. Revisa que no esté dañado o renombrado.");
         }
     }
 
-    private Path safeDirectory(String folder) {
-        if (!Set.of("bases", "submissions").contains(folder)) throw new IllegalArgumentException("Carpeta no válida");
-        return root.resolve(folder).normalize();
+    private void exigirCarpeta(String folder) {
+        if (!CARPETAS.contains(folder)) throw new IllegalArgumentException("Carpeta no válida");
     }
 
     private String sanitize(String filename) {

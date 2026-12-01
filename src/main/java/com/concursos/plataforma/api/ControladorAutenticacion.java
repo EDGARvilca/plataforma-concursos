@@ -73,6 +73,10 @@ public class ControladorAutenticacion {
     private final ServicioVerificacionCorreo verificacion;
     private final ServicioCorreo correo;
     private final LimitadorIntentos limitador;
+
+    /** En producción es false: no hay cuentas de prueba ni sus botones en el login. */
+    @org.springframework.beans.factory.annotation.Value("${app.cuentas-demo:false}")
+    private boolean cuentasDemo;
     private final SecurityContextRepository repositorioContexto = new HttpSessionSecurityContextRepository();
     private final SecurityContextHolderStrategy estrategiaContexto = SecurityContextHolder.getContextHolderStrategy();
 
@@ -117,6 +121,12 @@ public class ControladorAutenticacion {
         repositorioContexto.saveContext(contexto, peticion, respuesta);
 
         return Vistas.usuario(usuario);
+    }
+
+    /** Lo que el login necesita saber antes de entrar: si se muestran los botones de cuentas de prueba. */
+    @GetMapping("/configuracion")
+    public Map<String, Boolean> configuracion() {
+        return Map.of("cuentasDemo", cuentasDemo);
     }
 
     @PostMapping("/salir")

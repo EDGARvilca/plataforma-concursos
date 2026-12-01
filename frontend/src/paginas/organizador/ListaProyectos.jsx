@@ -7,6 +7,7 @@ import EstadoVacio from '../../componentes/EstadoVacio.jsx'
 import Insignia from '../../componentes/Insignia.jsx'
 import Mensaje from '../../componentes/Mensaje.jsx'
 import { useCarga } from '../../componentes/useCarga.js'
+import { useMostrarMas } from '../../componentes/useMostrarMas.jsx'
 import { claseEstadoProyecto } from '../../utilidades/formato.js'
 
 /** Lista de proyectos del organizador (WF10): búsqueda, filtro por categoría y por estado. */
@@ -23,6 +24,7 @@ export default function ListaProyectos() {
     (!categoria || p.categoria === categoria)
     && (!estado || p.estado === estado)
     && `${p.codigo} ${p.titulo} ${p.integrantes}`.toLowerCase().includes(texto.trim().toLowerCase())), [datos, texto, categoria, estado])
+  const { visibles: enPantalla, boton: botonMostrarMas } = useMostrarMas(visibles)
 
   return (
     <Pagina titulo="Proyectos">
@@ -56,7 +58,7 @@ export default function ListaProyectos() {
               <table className="table align-middle mb-0">
                 <thead><tr><th>Código</th><th>Título</th><th>Categoría</th><th>Participantes</th><th>Jurados</th><th>Estado</th><th /></tr></thead>
                 <tbody>
-                  {visibles.map((p) => (
+                  {enPantalla.map((p) => (
                     <tr key={p.id}>
                       <td>{p.codigo}</td>
                       <td className="fw-semibold">{p.titulo}</td>
@@ -69,6 +71,7 @@ export default function ListaProyectos() {
                   ))}
                 </tbody>
               </table>
+              {botonMostrarMas}
             </div>
           )}
         </div></div>

@@ -63,8 +63,8 @@ public final class Vistas {
                                       String estado, Double puntaje, LocalDateTime fechaEnvio) {
     }
 
-    public record FilaRankingVista(Long proyectoId, int puesto, String titulo, String integrantes, String categoria,
-                                   long evaluacionesEnviadas, long juradosAsignados, double promedio,
+    public record FilaRankingVista(Long proyectoId, int puesto, boolean empate, String titulo, String integrantes,
+                                   String categoria, long evaluacionesEnviadas, long juradosAsignados, double promedio,
                                    String estado) {
     }
 
@@ -88,8 +88,8 @@ public final class Vistas {
                 fila.status(), fila.score(), fila.submittedAt());
     }
 
-    public static FilaRankingVista filaRanking(RankingRow fila, int puesto) {
-        return new FilaRankingVista(fila.submissionId(), puesto, fila.title(), fila.participants(), fila.category(),
+    public static FilaRankingVista filaRanking(RankingRow fila) {
+        return new FilaRankingVista(fila.submissionId(), fila.position(), fila.tied(), fila.title(), fila.participants(), fila.category(),
                 fila.submittedEvaluations(), fila.assignedJudges(), fila.score(), fila.status());
     }
 

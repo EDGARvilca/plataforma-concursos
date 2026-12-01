@@ -20,5 +20,10 @@ export default defineConfig(({ mode }) => {
       outDir: esWeb ? '../docs' : '../src/main/resources/static',
       emptyOutDir: true,
     },
+    // Pruebas con Vitest (npm test): corren en Node con un localStorage simulado
+    test: {
+      environment: 'node',
+      setupFiles: './src/pruebas/preparar.js',
+    },
   }
 })

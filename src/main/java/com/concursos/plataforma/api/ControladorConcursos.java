@@ -16,6 +16,8 @@ import com.concursos.plataforma.service.CompetitionService;
 import com.concursos.plataforma.service.CurrentUserService;
 import com.concursos.plataforma.service.EvaluationService;
 import com.concursos.plataforma.service.ParticipationService;
+import com.concursos.plataforma.service.ServicioAuditoria;
+import com.concursos.plataforma.model.RegistroAuditoria;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -80,10 +82,16 @@ public class ControladorConcursos {
                                   Map<Long, List<Long>> asignados, int minimoJurados) {
     }
 
-    public record DatosRubrica(List<CriterioVista> criterios, double pesoTotal, boolean valida) {
+    public record DatosRubrica(List<CriterioVista> criterios, double pesoTotal, boolean valida, boolean editable) {
     }
 
     public record DatosSeguimiento(ConcursoVista concurso, List<FilaEvaluacionVista> filas, ProgresoVista progreso) {
+    }
+
+    public record RegistroVista(java.time.LocalDateTime momento, String usuario, String correo, String accion, String detalle) {
+        static RegistroVista de(RegistroAuditoria r) {
+            return new RegistroVista(r.getMomento(), r.getUsuarioNombre(), r.getUsuarioCorreo(), r.getAccion(), r.getDetalle());
+        }
     }
 
     private final CompetitionService concursos;
@@ -91,10 +99,12 @@ public class ControladorConcursos {
     private final ParticipationService participacion;
     private final CurrentUserService usuarioActual;
     private final ArmadorVistas armador;
+    private final ServicioAuditoria auditoria;
 
     public ControladorConcursos(CompetitionService concursos, EvaluationService evaluaciones,
                                 ParticipationService participacion, CurrentUserService usuarioActual,
-                                ArmadorVistas armador) {
+                                ArmadorVistas armador, ServicioAuditoria auditoria) {
+        this.auditoria = auditoria;
         this.concursos = concursos;
         this.evaluaciones = evaluaciones;
         this.participacion = participacion;
@@ -114,7 +124,10 @@ public class ControladorConcursos {
         validarFechas(solicitud);
         Competition concurso = new Competition();
         copiarDatos(solicitud, concurso);
-        return Vistas.concurso(concursos.save(concurso, usuarioActual.require(autenticacion)));
+        AppUser usuario = usuarioActual.require(autenticacion);
+        Competition creado = concursos.save(concurso, usuario);
+        auditoria.registrar(usuario, creado.getId(), "Concurso creado", creado.getName() + " · " + creado.getStatus().getLabel());
+        return Vistas.concurso(creado);
     }
 
     @GetMapping("/{id}")
@@ -131,20 +144,32 @@ public class ControladorConcursos {
         validarFechas(solicitud);
         Competition cambios = new Competition();
         copiarDatos(solicitud, cambios);
-        return Vistas.concurso(concursos.update(id, cambios, usuarioActual.require(autenticacion)));
+        AppUser usuario = usuarioActual.require(autenticacion);
+        Competition actualizado = concursos.update(id, cambios, usuario);
+        auditoria.registrar(usuario, id, "Datos del concurso editados", "Cierre: " + actualizado.getEndDate()
+                + " · cupo: " + actualizado.getMaxProjects() + " · mínimo de jurados: " + actualizado.requiredJudges());
+        return Vistas.concurso(actualizado);
     }
 
     @PutMapping("/{id}/estado")
     public ConcursoVista cambiarEstado(@PathVariable Long id, @RequestBody SolicitudEstado solicitud,
                                        Authentication autenticacion) {
-        concursos.getManageable(id, usuarioActual.require(autenticacion));
-        return Vistas.concurso(concursos.updateStatus(id, solicitud.estado()));
+        AppUser usuario = usuarioActual.require(autenticacion);
+        CompetitionStatus antes = concursos.getManageable(id, usuario).getStatus();
+        Competition concurso = concursos.updateStatus(id, solicitud.estado(), usuario);
+        if (antes != concurso.getStatus()) {
+            auditoria.registrar(usuario, id, "Cambio de fase", antes.getLabel() + " → " + concurso.getStatus().getLabel());
+        }
+        return Vistas.concurso(concurso);
     }
 
     @PutMapping("/{id}/organizador")
     public ConcursoVista cambiarOrganizador(@PathVariable Long id, @RequestBody SolicitudOrganizador solicitud,
                                             Authentication autenticacion) {
-        return Vistas.concurso(concursos.changeOrganizer(id, solicitud.organizadorId(), usuarioActual.require(autenticacion)));
+        AppUser usuario = usuarioActual.require(autenticacion);
+        Competition concurso = concursos.changeOrganizer(id, solicitud.organizadorId(), usuario);
+        auditoria.registrar(usuario, id, "Responsable cambiado", concurso.getOrganizer().getFullName());
+        return Vistas.concurso(concurso);
     }
 
     // ---------------- Categorías ----------------
@@ -175,22 +200,31 @@ public class ControladorConcursos {
     public DatosRubrica rubrica(@PathVariable Long id, Authentication autenticacion) {
         Competition concurso = concursos.getManageable(id, usuarioActual.require(autenticacion));
         return new DatosRubrica(concursos.criteria(concurso).stream().map(Vistas::criterio).toList(),
-                concursos.rubricWeight(concurso), concursos.rubricValid(concurso));
+                concursos.rubricWeight(concurso), concursos.rubricValid(concurso),
+                concurso.getStatus() == CompetitionStatus.DRAFT || concurso.getStatus() == CompetitionStatus.OPEN);
     }
 
     @PostMapping("/{id}/rubrica")
     public CriterioVista crearCriterio(@PathVariable Long id, @RequestBody SolicitudCriterio solicitud,
                                        Authentication autenticacion) {
-        concursos.getManageable(id, usuarioActual.require(autenticacion));
-        return Vistas.criterio(concursos.addCriterion(id, solicitud.nombre(), solicitud.descripcion(),
-                solicitud.puntajeMaximo(), solicitud.peso()));
+        AppUser usuario = usuarioActual.require(autenticacion);
+        concursos.getManageable(id, usuario);
+        var criterio = concursos.addCriterion(id, solicitud.nombre(), solicitud.descripcion(),
+                solicitud.puntajeMaximo(), solicitud.peso());
+        auditoria.registrar(usuario, id, "Criterio agregado", criterio.getName() + " · máx. " + criterio.getMaxScore()
+                + " · peso " + criterio.getWeight() + " %");
+        return Vistas.criterio(criterio);
     }
 
     @PutMapping("/{id}/rubrica/{criterioId}")
     public CriterioVista actualizarCriterio(@PathVariable Long id, @PathVariable Long criterioId,
                                             @RequestBody SolicitudCriterio solicitud, Authentication autenticacion) {
-        return Vistas.criterio(concursos.updateCriterion(id, criterioId, solicitud.nombre(), solicitud.descripcion(),
-                solicitud.puntajeMaximo(), solicitud.peso(), usuarioActual.require(autenticacion)));
+        AppUser usuario = usuarioActual.require(autenticacion);
+        var criterio = concursos.updateCriterion(id, criterioId, solicitud.nombre(), solicitud.descripcion(),
+                solicitud.puntajeMaximo(), solicitud.peso(), usuario);
+        auditoria.registrar(usuario, id, "Criterio editado", criterio.getName() + " · máx. " + criterio.getMaxScore()
+                + " · peso " + criterio.getWeight() + " %");
+        return Vistas.criterio(criterio);
     }
 
     // ---------------- Asignación de jurados ----------------
@@ -208,11 +242,17 @@ public class ControladorConcursos {
     @PutMapping("/{id}/asignaciones")
     public Map<String, Object> guardarAsignaciones(@PathVariable Long id, @RequestBody SolicitudAsignaciones solicitud,
                                                    Authentication autenticacion) {
-        int[] resultado = concursos.applyAssignments(id,
+        AppUser usuario = usuarioActual.require(autenticacion);
+        var resultado = concursos.applyAssignments(id,
                 solicitud.asignar() == null ? List.of() : solicitud.asignar(),
                 solicitud.quitar() == null ? List.of() : solicitud.quitar(),
-                usuarioActual.require(autenticacion));
-        return Map.of("asignadas", resultado[0], "quitadas", resultado[1], "bloqueadas", resultado[2]);
+                usuario);
+        if (resultado.asignadas() + resultado.quitadas() > 0) {
+            auditoria.registrar(usuario, id, "Jurados asignados", resultado.asignadas() + " asignación(es) nuevas, "
+                    + resultado.quitadas() + " quitada(s)");
+        }
+        return Map.of("asignadas", resultado.asignadas(), "quitadas", resultado.quitadas(),
+                "bloqueadas", resultado.bloqueadas(), "conflictos", resultado.conflictos());
     }
 
     // ---------------- Seguimiento de evaluaciones ----------------
@@ -230,7 +270,18 @@ public class ControladorConcursos {
     @PostMapping("/{id}/bases")
     public ConcursoVista subirBases(@PathVariable Long id, @RequestParam("archivo") MultipartFile archivo,
                                     Authentication autenticacion) {
-        return Vistas.concurso(concursos.uploadBases(id, archivo, usuarioActual.require(autenticacion)));
+        AppUser usuario = usuarioActual.require(autenticacion);
+        Competition concurso = concursos.uploadBases(id, archivo, usuario);
+        auditoria.registrar(usuario, id, "Bases publicadas", concurso.getBasesOriginalName());
+        return Vistas.concurso(concurso);
+    }
+
+    // ---------------- Historial ----------------
+
+    @GetMapping("/{id}/historial")
+    public List<RegistroVista> historial(@PathVariable Long id, Authentication autenticacion) {
+        concursos.getManageable(id, usuarioActual.require(autenticacion));
+        return auditoria.deConcurso(id).stream().map(RegistroVista::de).toList();
     }
 
     @GetMapping("/{id}/bases")

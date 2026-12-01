@@ -18,6 +18,7 @@ import com.concursos.plataforma.repository.EvaluationRepository;
 import com.concursos.plataforma.repository.JudgeAssignmentRepository;
 import com.concursos.plataforma.repository.RubricCriterionRepository;
 import com.concursos.plataforma.repository.SubmissionRepository;
+import java.text.Normalizer;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -106,6 +107,8 @@ public class CompetitionService {
     }
 
     public Competition save(Competition competition, AppUser organizer) {
+        ReglasDeFase.exigirFaseInicial(competition.getStatus());
+        if (competition.getStatus() == null) competition.setStatus(CompetitionStatus.DRAFT);
         if (competition.getOrganizer() == null) {
             competition.setOrganizer(organizer);
         }
@@ -118,7 +121,7 @@ public class CompetitionService {
         competition.setDescription(changes.getDescription() == null ? null : changes.getDescription().trim());
         competition.setStartDate(changes.getStartDate());
         competition.setEndDate(changes.getEndDate());
-        competition.setStatus(changes.getStatus());
+        // La fase no se cambia desde aquí: solo con updateStatus, que revisa el orden y los requisitos
         competition.setType(changes.getType() == null || changes.getType().isBlank() ? null : changes.getType().trim());
         competition.setMaxProjects(changes.getMaxProjects());
         competition.setMinJudges(changes.getMinJudges());
@@ -138,10 +141,11 @@ public class CompetitionService {
     }
 
     /** Cambia el estado. Para pasar a "En evaluación" la rúbrica debe sumar 100 % (regla del wireframe WF07). */
-    public Competition updateStatus(Long id, CompetitionStatus status) {
-        Competition competition = get(id);
-        if (status == CompetitionStatus.EVALUATION && !rubricValid(competition)) {
-            throw new IllegalArgumentException("La rúbrica debe sumar 100 % para iniciar la evaluación (suma actual: " + rubricWeight(competition) + " %)");
+    public Competition updateStatus(Long id, CompetitionStatus status, AppUser user) {
+        Competition competition = getManageable(id, user);
+        ReglasDeFase.exigirCambio(competition.getStatus(), status, user.getRole() == Role.ADMIN);
+        if (status == CompetitionStatus.EVALUATION && competition.getStatus() == CompetitionStatus.OPEN) {
+            exigirListoParaEvaluar(competition);
         }
         competition.setStatus(status);
         return competitions.save(competition);
@@ -239,6 +243,7 @@ public class CompetitionService {
     }
 
     public RubricCriterion addCriterion(Long competitionId, String name, String description, Double maxScore, Double weight) {
+        ReglasDeFase.exigirRubricaEditable(get(competitionId).getStatus());
         if (name == null || name.isBlank()) throw new IllegalArgumentException("El nombre del criterio es obligatorio");
         if (maxScore == null || maxScore <= 0 || weight == null || weight <= 0) throw new IllegalArgumentException("Puntaje y peso deben ser mayores que cero");
         RubricCriterion criterion = new RubricCriterion();
@@ -252,6 +257,7 @@ public class CompetitionService {
 
     public RubricCriterion updateCriterion(Long competitionId, Long criterionId, String name, String description, Double maxScore, Double weight, AppUser user) {
         Competition competition = getManageable(competitionId, user);
+        ReglasDeFase.exigirRubricaEditable(competition.getStatus());
         RubricCriterion criterion = criterion(competition, criterionId);
         if (name == null || name.isBlank()) throw new IllegalArgumentException("El nombre del criterio es obligatorio");
         if (maxScore == null || maxScore <= 0 || weight == null || weight <= 0) throw new IllegalArgumentException("Puntaje y peso deben ser mayores que cero");
@@ -396,20 +402,50 @@ public class CompetitionService {
         return submissions(competition).stream().filter(s -> assignments.findBySubmission(s).size() < required).count();
     }
 
+    /** Resultado de guardar las asignaciones; los conflictos de interés se informan con nombre. */
+    public record ResultadoAsignaciones(int asignadas, int quitadas, int bloqueadas, List<String> conflictos) {
+    }
+
+    /**
+     * Para pasar a evaluación: rúbrica al 100 %, al menos un proyecto y cada proyecto con el mínimo de jurados.
+     * Así nadie arranca una evaluación que luego no se puede completar.
+     */
+    private void exigirListoParaEvaluar(Competition competition) {
+        if (!rubricValid(competition)) {
+            throw new IllegalArgumentException("La rúbrica debe sumar 100 % para iniciar la evaluación (suma actual: " + rubricWeight(competition) + " %)");
+        }
+        if (submissions(competition).isEmpty()) {
+            throw new IllegalArgumentException("Todavía no hay proyectos inscritos para evaluar");
+        }
+        long faltan = projectsBelowMinimum(competition);
+        if (faltan > 0) {
+            throw new IllegalArgumentException(faltan + " proyecto(s) tienen menos de " + competition.requiredJudges()
+                    + " jurado(s). Completa las asignaciones antes de iniciar la evaluación.");
+        }
+    }
+
     /**
      * Aplica los cambios de la pantalla de asignación. Cada elemento tiene la forma "idProyecto:idJurado".
-     * Una asignación con evaluación iniciada no se puede quitar. Devuelve {asignadas, quitadas, bloqueadas}.
+     * Una asignación con evaluación iniciada no se puede quitar, y no asigno jurados con conflicto de interés.
      */
-    public int[] applyAssignments(Long competitionId, List<String> toAssign, List<String> toRemove, AppUser user) {
+    public ResultadoAsignaciones applyAssignments(Long competitionId, List<String> toAssign, List<String> toRemove, AppUser user) {
         Competition competition = getManageable(competitionId, user);
+        ReglasDeFase.exigirAsignacionesEditables(competition.getStatus());
         int added = 0;
         int removed = 0;
         int blocked = 0;
+        List<String> conflicts = new ArrayList<>();
 
         for (String pair : toAssign) {
             Long[] ids = parsePair(pair);
             Submission submission = submissionOf(competition, ids[0]);
-            if (addAssignment(submission, ids[1])) {
+            AppUser judge = users.findById(ids[1])
+                    .filter(u -> u.getRole() == Role.JUDGE && u.isActive())
+                    .orElseThrow(() -> new IllegalArgumentException("Jurado no válido"));
+            String conflict = conflictOfInterest(judge, submission);
+            if (conflict != null) {
+                conflicts.add(judge.getFullName() + " → " + submission.getTitle() + " (" + conflict + ")");
+            } else if (addAssignment(submission, judge)) {
                 added++;
             }
         }
@@ -431,7 +467,31 @@ public class CompetitionService {
                 removed++;
             }
         }
-        return new int[] {added, removed, blocked};
+        return new ResultadoAsignaciones(added, removed, blocked, conflicts);
+    }
+
+    /**
+     * Devuelve el motivo si el jurado no debería evaluar ese proyecto, o null si no hay problema.
+     * Comparo la institución del jurado con la del participante y con la institución que se escribió en el proyecto.
+     */
+    static String conflictOfInterest(AppUser judge, Submission submission) {
+        if (judge.getInstitution() == null) return null;
+        AppUser participant = submission.getParticipant();
+        if (participant != null && participant.getInstitution() != null
+                && participant.getInstitution().getId().equals(judge.getInstitution().getId())) {
+            return "es de la misma institución que el participante";
+        }
+        String grade = submission.getInstitutionGrade();
+        String institution = judge.getInstitution().getName();
+        if (grade != null && institution != null && simplify(grade).contains(simplify(institution))) {
+            return "el proyecto es de su misma institución";
+        }
+        return null;
+    }
+
+    /** "Colegio Santa Rosa" y "colegio santa rosa" cuentan igual; también sin tildes. */
+    private static String simplify(String text) {
+        return Normalizer.normalize(text, Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase().trim();
     }
 
     private Long[] parsePair(String pair) {
@@ -449,10 +509,7 @@ public class CompetitionService {
                 .orElseThrow(() -> new IllegalArgumentException("El trabajo no pertenece a este concurso"));
     }
 
-    private boolean addAssignment(Submission submission, Long judgeId) {
-        AppUser judge = users.findById(judgeId)
-                .filter(u -> u.getRole() == Role.JUDGE && u.isActive())
-                .orElseThrow(() -> new IllegalArgumentException("Jurado no válido"));
+    private boolean addAssignment(Submission submission, AppUser judge) {
         if (assignments.findByJudgeAndSubmission(judge, submission).isPresent()) {
             return false;
         }

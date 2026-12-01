@@ -7,6 +7,7 @@ import EstadoVacio from '../../componentes/EstadoVacio.jsx'
 import Insignia from '../../componentes/Insignia.jsx'
 import Mensaje from '../../componentes/Mensaje.jsx'
 import { useCarga } from '../../componentes/useCarga.js'
+import { useMostrarMas } from '../../componentes/useMostrarMas.jsx'
 
 const ROLES = [
   { valor: 'ORGANIZER', texto: 'Organizador' },
@@ -28,6 +29,7 @@ export default function Usuarios() {
 
   const visibles = useMemo(() => (usuarios ?? []).filter((u) =>
     (!rol || u.rol === rol) && `${u.nombre} ${u.correo}`.toLowerCase().includes(texto.trim().toLowerCase())), [usuarios, texto, rol])
+  const { visibles: usuariosEnPantalla, boton: botonMostrarMas } = useMostrarMas(visibles)
 
   async function guardar(evento) {
     evento.preventDefault()
@@ -70,7 +72,7 @@ export default function Usuarios() {
                 <table className="table align-middle mb-0">
                   <thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Institución</th><th>Estado</th><th /></tr></thead>
                   <tbody>
-                    {visibles.map((u) => (
+                    {usuariosEnPantalla.map((u) => (
                       <tr key={u.id}>
                         <td className="fw-semibold">{u.nombre}</td>
                         <td className="small">{u.correo}</td>
@@ -82,6 +84,7 @@ export default function Usuarios() {
                     ))}
                   </tbody>
                 </table>
+                {botonMostrarMas}
               </div>
             )}
           </div></div>

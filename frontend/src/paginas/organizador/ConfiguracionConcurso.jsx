@@ -9,14 +9,30 @@ import Insignia from '../../componentes/Insignia.jsx'
 import Mensaje from '../../componentes/Mensaje.jsx'
 import { useCarga } from '../../componentes/useCarga.js'
 import InvitacionParticipantes from './InvitacionParticipantes.jsx'
+import HistorialCambios from '../../componentes/HistorialCambios.jsx'
 import { claseEstadoConcurso, formatearNumero, formatearRango } from '../../utilidades/formato.js'
 
-const ESTADOS = [
-  { valor: 'DRAFT', texto: 'Borrador' },
-  { valor: 'OPEN', texto: 'Inscripciones abiertas' },
-  { valor: 'EVALUATION', texto: 'En evaluación' },
-  { valor: 'CLOSED', texto: 'Cerrado' },
-]
+const NOMBRE_FASE = {
+  DRAFT: 'Borrador',
+  OPEN: 'Inscripciones abiertas',
+  EVALUATION: 'En evaluación',
+  CLOSED: 'Cerrado',
+}
+
+// Mismo orden que ReglasDeFase en el servidor: solo se avanza (y de Abierto se puede volver a Borrador)
+const SIGUIENTES = {
+  DRAFT: ['OPEN'],
+  OPEN: ['EVALUATION', 'DRAFT'],
+  EVALUATION: ['CLOSED'],
+  CLOSED: [],
+}
+
+/** Fases a las que se puede pasar desde la actual. Un administrador puede reabrir un concurso cerrado. */
+function fasesPosibles(actual, esAdmin) {
+  const siguientes = [...SIGUIENTES[actual]]
+  if (actual === 'CLOSED' && esAdmin) siguientes.push('EVALUATION')
+  return siguientes
+}
 
 function ItemLista({ listo, texto }) {
   return (
@@ -64,7 +80,8 @@ export default function ConfiguracionConcurso() {
   if (error) return <Pagina titulo="Configuración del concurso"><Mensaje texto={error} /></Pagina>
 
   const { concurso, lista, progreso, organizadores } = datos
-  const estadoActual = estadoNuevo || concurso.estado
+  const posibles = fasesPosibles(concurso.estado, usuario.rol === 'ADMIN')
+  const destino = posibles.includes(estadoNuevo) ? estadoNuevo : posibles[0]
 
   return (
     <Pagina titulo="Configuración del concurso">
@@ -111,16 +128,28 @@ export default function ConfiguracionConcurso() {
         <div className="col-lg-6">
           <div className="card h-100"><div className="card-body">
             <h2 className="h5">Fase de la convocatoria</h2>
-            <p className="text-secondary small">Para pasar a «En evaluación» la rúbrica debe sumar 100%.</p>
-            <div className="d-flex gap-2 mb-4">
-              <select className="form-select" value={estadoActual} onChange={(e) => setEstadoNuevo(e.target.value)}>
-                {ESTADOS.map((e) => <option key={e.valor} value={e.valor}>{e.texto}</option>)}
-              </select>
-              <button className="btn btn-suave" type="button"
-                      onClick={() => ejecutar(() => api.actualizar(`/concursos/${id}/estado`, { estado: estadoActual }), 'Estado actualizado')}>
-                Actualizar
-              </button>
-            </div>
+            <p className="text-secondary small">
+              Orden: Borrador → Inscripciones abiertas → En evaluación → Cerrado. Para evaluar, la rúbrica debe sumar 100 %
+              y cada proyecto tener su mínimo de jurados. Al cerrar se publican los resultados.
+            </p>
+            {posibles.length === 0 ? (
+              <p className="small mb-4"><strong>Concurso cerrado.</strong> Los resultados ya están publicados.</p>
+            ) : (
+              <div className="d-flex gap-2 mb-4">
+                <select className="form-select" value={destino} onChange={(e) => setEstadoNuevo(e.target.value)} aria-label="Nueva fase">
+                  {posibles.map((fase) => (
+                    <option key={fase} value={fase}>
+                      {concurso.estado === 'CLOSED' ? `Reabrir: ${NOMBRE_FASE[fase]}` : `Pasar a: ${NOMBRE_FASE[fase]}`}
+                    </option>
+                  ))}
+                </select>
+                <button className="btn btn-suave text-nowrap" type="button"
+                        onClick={() => window.confirm(`¿Pasar el concurso a «${NOMBRE_FASE[destino]}»?${destino === 'CLOSED' ? ' Se publicarán los resultados y ya no se podrá calificar.' : ''}`)
+                          && ejecutar(() => api.actualizar(`/concursos/${id}/estado`, { estado: destino }), 'Fase actualizada')}>
+                  Cambiar fase
+                </button>
+              </div>
+            )}
 
             <h2 className="h5">Bases de la convocatoria</h2>
             {concurso.tieneBases ? (
@@ -146,6 +175,8 @@ export default function ConfiguracionConcurso() {
       </div>
 
       <InvitacionParticipantes concurso={concurso} />
+
+      <HistorialCambios ruta={`/concursos/${id}/historial`} />
 
       {usuario.rol === 'ADMIN' && (
         <section className="card">

@@ -46,7 +46,7 @@ function ResultadoDeConcurso({ resultado }) {
           </div>
           <div className="text-end">
             <small>Puesto</small>
-            <strong className="d-block fs-3">{fila.puesto}º <span className="fs-6 fw-normal">de {ranking.length}</span></strong>
+            <strong className="d-block fs-3">{fila.puesto}º <span className="fs-6 fw-normal">de {ranking.length}{fila.empate ? ' · empate' : ''}</span></strong>
           </div>
           <div className="text-end">
             <small>Puntaje</small>
@@ -71,7 +71,10 @@ function ResultadoDeConcurso({ resultado }) {
                 const esMio = misProyectos.includes(fila.proyectoId)
                 return (
                   <tr key={fila.proyectoId} className={esMio ? 'fila-mia' : ''}>
-                    <td><span className={`puesto puesto-${fila.puesto}`}>{fila.puesto}</span></td>
+                    <td>
+                      <span className={`puesto puesto-${fila.puesto}`}>{fila.puesto}</span>
+                      {fila.empate && <small className="d-block text-secondary">empate</small>}
+                    </td>
                     <td>
                       <span className="fw-semibold">{fila.titulo}</span>
                       {esMio && <span className="badge estado estado-open ms-2">Tu proyecto</span>}

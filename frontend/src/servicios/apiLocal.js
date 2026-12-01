@@ -135,6 +135,8 @@ const crearDatosIniciales = () => ({
   ],
   // Quién entró a qué concurso con código (ver AccesoConcurso en el backend)
   accesos: [],
+  // Historial de cambios (ver ServicioAuditoria en el backend)
+  historial: [],
   // clave: id de la asignación
   evaluaciones: {
     1: { puntajes: { 1: 18, 2: 17, 3: 19, 4: 18 }, observaciones: 'Muy buen manejo del problema; sustentar mejor los resultados.', enviada: true, fechaEnvio: momentoDesdeHoy(-4) },
@@ -165,6 +167,7 @@ function guardarDatos() {
 let bd = cargarDatos()
 // Los datos guardados antes de que existieran las invitaciones no traen esa lista
 if (!bd.invitaciones) bd.invitaciones = crearDatosIniciales().invitaciones
+if (!bd.historial) bd.historial = []
 // Cada concurso al que entra alguien con código es un "acceso"; los datos viejos no lo tenían
 if (!bd.accesos) {
   bd.accesos = bd.usuarios.filter((u) => u.invitacionId).map((u) => ({
@@ -315,13 +318,78 @@ function listaVerificacion(concurso) {
   }
 }
 
+// ----- Historial (mismo que ServicioAuditoria del backend) -----
+function anotar(usuario, concursoId, accion, detalle = null) {
+  bd.historial.unshift({
+    momento: new Date().toISOString(), usuario: usuario.nombre, correo: usuario.correo, concursoId, accion, detalle,
+  })
+  bd.historial = bd.historial.slice(0, 500)
+}
+
+// ----- Fases del concurso (mismas reglas que ReglasDeFase del backend) -----
+const NOMBRE_FASE = ESTADOS_CONCURSO
+const FASES_SIGUIENTES = { DRAFT: ['OPEN'], OPEN: ['DRAFT', 'EVALUATION'], EVALUATION: ['CLOSED'], CLOSED: [] }
+
+function exigirCambioFase(actual, nueva, esAdmin) {
+  exigir(nueva, 'Elige la nueva fase del concurso')
+  if (actual === nueva) return
+  const reabrir = actual === 'CLOSED' && nueva === 'EVALUATION'
+  exigir(!reabrir || esAdmin, 'Un concurso cerrado solo lo puede reabrir un administrador')
+  exigir(reabrir || FASES_SIGUIENTES[actual].includes(nueva),
+    `No se puede pasar de «${NOMBRE_FASE[actual]}» a «${NOMBRE_FASE[nueva]}». El orden es: Borrador → Inscripciones abiertas → En evaluación → Cerrado.`)
+}
+
+const rubricaEditable = (concurso) => concurso.estado === 'DRAFT' || concurso.estado === 'OPEN'
+
+/** Igual que CompetitionService.conflictOfInterest: misma institución del participante o escrita en el proyecto. */
+function conflictoDeInteres(jurado, proyecto) {
+  if (!jurado.institucionId) return null
+  const participante = usuarioDe(proyecto.participanteId)
+  if (participante?.institucionId === jurado.institucionId) return 'es de la misma institución que el participante'
+  const simple = (texto) => String(texto ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
+  const institucion = bd.instituciones.find((i) => i.id === jurado.institucionId)
+  if (institucion && proyecto.institucionGrado && simple(proyecto.institucionGrado).includes(simple(institucion.nombre))) {
+    return 'el proyecto es de su misma institución'
+  }
+  return null
+}
+
+/**
+ * Ranking con el mismo desempate del backend: puntaje, luego el criterio de mayor peso, luego el siguiente;
+ * si siguen iguales, comparten puesto. Los proyectos sin evaluaciones van al final.
+ */
+function rankingDe(idConcurso) {
+  const porPeso = [...criteriosDe(idConcurso)].sort((a, b) => b.peso - a.peso || a.id - b.id)
+  const filas = proyectosDe(idConcurso).map((proyecto) => {
+    const enviadas = asignacionesDe(proyecto.id).map((a) => bd.evaluaciones[a.id]).filter((e) => e?.enviada)
+    const desempate = porPeso.map((c) => (enviadas.length === 0 ? 0
+      : redondear(enviadas.reduce((suma, e) => suma + (e.puntajes[c.id] ?? 0) / c.puntajeMaximo, 0) / enviadas.length, 4)))
+    return { ...filaRanking(proyecto), desempate }
+  })
+  const comparar = (a, b) => {
+    const aEvaluado = a.evaluacionesEnviadas > 0
+    if (aEvaluado !== b.evaluacionesEnviadas > 0) return aEvaluado ? -1 : 1
+    if (b.promedio !== a.promedio) return b.promedio - a.promedio
+    const distinto = a.desempate.findIndex((valor, i) => valor !== b.desempate[i])
+    return distinto < 0 ? 0 : b.desempate[distinto] - a.desempate[distinto]
+  }
+  filas.sort(comparar)
+  filas.forEach((fila, i) => {
+    const igualAnterior = i > 0 && comparar(filas[i - 1], fila) === 0
+    const igualSiguiente = i + 1 < filas.length && comparar(fila, filas[i + 1]) === 0
+    fila.puesto = igualAnterior ? filas[i - 1].puesto : i + 1
+    fila.empate = fila.evaluacionesEnviadas > 0 && (igualAnterior || igualSiguiente)
+  })
+  return filas.map(({ desempate, ...fila }) => fila)
+}
+
 function filaRanking(proyecto) {
   const asignaciones = asignacionesDe(proyecto.id)
   const puntajes = asignaciones
     .map((a) => bd.evaluaciones[a.id])
     .filter((e) => e?.enviada)
     .map((e) => puntajePonderado(proyecto.concursoId, e.puntajes))
-  const promedio = puntajes.length === 0 ? 0 : redondear(puntajes.reduce((s, v) => s + v, 0) / puntajes.length)
+  const promedio = puntajes.length === 0 ? 0 : redondear(puntajes.reduce((s, v) => s + v, 0) / puntajes.length, 2)
   let estado = 'Completo'
   if (asignaciones.length === 0) estado = 'Sin jurados'
   else if (puntajes.length === 0) estado = 'Pendiente'
@@ -414,6 +482,11 @@ function validarPuntajes(idConcurso, puntajes, completo) {
     }
     exigir(valor >= 0 && valor <= criterio.puntajeMaximo, `Puntaje fuera de rango en: ${criterio.nombre}`)
   }
+}
+
+function exigirEvaluacionAbierta(proyecto) {
+  const concurso = concursoDe(proyecto.concursoId)
+  exigir(concurso.estado === 'EVALUATION', `Solo se puede calificar mientras el concurso está «En evaluación» (ahora está «${NOMBRE_FASE[concurso.estado]}»)`)
 }
 
 function limpiarPuntajes(puntajes) {
@@ -564,6 +637,9 @@ ruta('POST', '/autenticacion/unirse', ({ cuerpo }) => {
   return { mensaje: 'Cuenta creada.', correo, sinCorreo: true, concursoId: invitacion.concursoId }
 })
 
+// En la demo sí hay cuentas de prueba y sus botones
+ruta('GET', '/autenticacion/configuracion', () => ({ cuentasDemo: true }))
+
 ruta('POST', '/autenticacion/confirmar-correo', () => {
   throw error(400, 'Esta versión no envía correos, así que no hay enlaces que confirmar')
 })
@@ -631,8 +707,10 @@ function datosConcurso(cuerpo) {
 }
 
 ruta('POST', '/concursos', ({ cuerpo, usuario }) => {
+  exigir(!cuerpo.estado || ['DRAFT', 'OPEN'].includes(cuerpo.estado), 'Un concurso nuevo empieza en «Borrador» o «Inscripciones abiertas»')
   const concurso = { id: nuevoId(), ...datosConcurso(cuerpo), organizadorId: usuario.id, nombreBases: null }
   bd.concursos.push(concurso)
+  anotar(usuario, concurso.id, 'Concurso creado', `${concurso.nombre} · ${NOMBRE_FASE[concurso.estado]}`)
   return vistaConcurso(concurso)
 }, GESTION)
 
@@ -646,15 +724,27 @@ ruta('GET', '/concursos/:id', ({ p, usuario }) => {
 
 ruta('PUT', '/concursos/:id', ({ p, cuerpo, usuario }) => {
   const concurso = concursoGestionable(p[0], usuario)
-  Object.assign(concurso, datosConcurso(cuerpo))
+  // La fase no se cambia desde aquí: solo con /estado, que revisa el orden y los requisitos
+  const { estado, ...datos } = datosConcurso(cuerpo)
+  Object.assign(concurso, datos)
+  anotar(usuario, concurso.id, 'Datos del concurso editados', `Cierre: ${concurso.fechaCierre ?? '—'} · cupo: ${concurso.cupoMaximo ?? '—'}`)
   return vistaConcurso(concurso)
 }, GESTION)
 
 ruta('PUT', '/concursos/:id/estado', ({ p, cuerpo, usuario }) => {
   const concurso = concursoGestionable(p[0], usuario)
-  exigir(cuerpo.estado !== 'EVALUATION' || rubricaValida(concurso.id),
-    `La rúbrica debe sumar 100 % para iniciar la evaluación (suma actual: ${pesoRubrica(concurso.id)} %)`)
+  const antes = concurso.estado
+  exigirCambioFase(antes, cuerpo.estado, usuario.rol === 'ADMIN')
+  if (cuerpo.estado === 'EVALUATION' && antes === 'OPEN') {
+    exigir(rubricaValida(concurso.id), `La rúbrica debe sumar 100 % para iniciar la evaluación (suma actual: ${pesoRubrica(concurso.id)} %)`)
+    const proyectos = proyectosDe(concurso.id)
+    exigir(proyectos.length > 0, 'Todavía no hay proyectos inscritos para evaluar')
+    const minimo = concurso.minimoJurados ?? 2
+    const faltan = proyectos.filter((pr) => asignacionesDe(pr.id).length < minimo).length
+    exigir(faltan === 0, `${faltan} proyecto(s) tienen menos de ${minimo} jurado(s). Completa las asignaciones antes de iniciar la evaluación.`)
+  }
   concurso.estado = cuerpo.estado
+  if (antes !== concurso.estado) anotar(usuario, concurso.id, 'Cambio de fase', `${NOMBRE_FASE[antes]} → ${NOMBRE_FASE[concurso.estado]}`)
   return vistaConcurso(concurso)
 }, GESTION)
 
@@ -707,16 +797,24 @@ function condicionesDe(cuerpo, ocupados) {
   return { venceEn: cuerpo.venceEn || null, maximoUsos: maximo, dominio: dominio || null, requiereApoderado: cuerpo.requiereApoderado === true }
 }
 
+ruta('GET', '/concursos/:id/historial', ({ p, usuario }) => {
+  const concurso = concursoGestionable(p[0], usuario)
+  return bd.historial.filter((r) => r.concursoId === concurso.id).slice(0, 200)
+}, GESTION)
+
+ruta('GET', '/administracion/historial', () => bd.historial.slice(0, 200), ['ADMIN'])
+
 ruta('GET', '/concursos/:id/invitacion', ({ p, usuario }) => datosInvitacion(concursoGestionable(p[0], usuario)), GESTION)
 
 ruta('POST', '/concursos/:id/invitacion', ({ p, cuerpo, usuario }) => {
   const concurso = concursoGestionable(p[0], usuario)
-  exigir(concurso.estado !== 'CLOSED', 'El concurso ya está cerrado, no tiene sentido abrir inscripciones')
+  exigir(['DRAFT', 'OPEN'].includes(concurso.estado), 'Las inscripciones de este concurso ya terminaron, no tiene sentido generar un código')
   const condiciones = condicionesDe(cuerpo, 0)
   bd.invitaciones.filter((i) => i.concursoId === concurso.id).forEach((i) => { i.activa = false })
   bd.invitaciones.push({
     id: nuevoId(), concursoId: concurso.id, codigo: codigoNuevo(), ...condiciones, activa: true, creadaEn: new Date().toISOString(),
   })
+  anotar(usuario, concurso.id, 'Código de invitación generado', bd.invitaciones[bd.invitaciones.length - 1].codigo)
   return datosInvitacion(concurso)
 }, GESTION)
 
@@ -725,12 +823,14 @@ ruta('PUT', '/concursos/:id/invitacion/condiciones', ({ p, cuerpo, usuario }) =>
   const activa = [...bd.invitaciones].reverse().find((i) => i.concursoId === concurso.id && i.activa)
   exigir(activa, 'Este concurso no tiene un código activo')
   Object.assign(activa, condicionesDe(cuerpo, usosDe(activa)))
+  anotar(usuario, concurso.id, 'Condiciones del código editadas', activa.codigo)
   return datosInvitacion(concurso)
 }, GESTION)
 
 ruta('PUT', '/concursos/:id/invitacion/desactivar', ({ p, usuario }) => {
   const concurso = concursoGestionable(p[0], usuario)
   bd.invitaciones.filter((i) => i.concursoId === concurso.id).forEach((i) => { i.activa = false })
+  anotar(usuario, concurso.id, 'Código de invitación desactivado')
   return datosInvitacion(concurso)
 }, GESTION)
 
@@ -740,6 +840,8 @@ ruta('PUT', '/concursos/:id/invitacion/registrados/:uid/retirar', ({ p, cuerpo, 
   exigir(acceso, 'Esa persona no entró con el código de este concurso')
   exigir(!acceso.retirado, 'Esa persona ya fue retirada del concurso')
   acceso.retirado = true
+  const persona = usuarioDe(acceso.usuarioId)
+  anotar(usuario, concurso.id, cuerpo.retirarProyecto ? 'Participante y proyecto retirados' : 'Participante retirado', `${persona.nombre} · ${persona.correo}`)
   if (cuerpo.retirarProyecto) {
     // Saco el proyecto junto con sus asignaciones y calificaciones
     const proyecto = bd.proyectos.find((pr) => pr.participanteId === acceso.usuarioId && pr.concursoId === concurso.id)
@@ -777,7 +879,10 @@ ruta('PUT', '/concursos/:id/categorias/:cid', ({ p, cuerpo, usuario }) => {
 // ----- Rúbrica -----
 ruta('GET', '/concursos/:id/rubrica', ({ p, usuario }) => {
   const concurso = concursoGestionable(p[0], usuario)
-  return { criterios: criteriosDe(concurso.id).map(vistaCriterio), pesoTotal: pesoRubrica(concurso.id), valida: rubricaValida(concurso.id) }
+  return {
+    criterios: criteriosDe(concurso.id).map(vistaCriterio), pesoTotal: pesoRubrica(concurso.id),
+    valida: rubricaValida(concurso.id), editable: rubricaEditable(concurso),
+  }
 }, GESTION)
 
 function validarCriterio(cuerpo) {
@@ -787,7 +892,9 @@ function validarCriterio(cuerpo) {
 
 ruta('POST', '/concursos/:id/rubrica', ({ p, cuerpo, usuario }) => {
   const concurso = concursoGestionable(p[0], usuario)
+  exigir(rubricaEditable(concurso), 'La rúbrica ya no se puede cambiar: cambiarla alteraría las notas ya puestas')
   validarCriterio(cuerpo)
+  anotar(usuario, concurso.id, 'Criterio agregado', `${cuerpo.nombre} · peso ${cuerpo.peso} %`)
   const criterio = { id: nuevoId(), concursoId: concurso.id, nombre: cuerpo.nombre.trim(), descripcion: cuerpo.descripcion || '', puntajeMaximo: Number(cuerpo.puntajeMaximo), peso: Number(cuerpo.peso) }
   bd.criterios.push(criterio)
   return vistaCriterio(criterio)
@@ -795,8 +902,10 @@ ruta('POST', '/concursos/:id/rubrica', ({ p, cuerpo, usuario }) => {
 
 ruta('PUT', '/concursos/:id/rubrica/:cid', ({ p, cuerpo, usuario }) => {
   const concurso = concursoGestionable(p[0], usuario)
+  exigir(rubricaEditable(concurso), 'La rúbrica ya no se puede cambiar: cambiarla alteraría las notas ya puestas')
   const criterio = criteriosDe(concurso.id).find((c) => c.id === Number(p[1]))
   exigir(criterio, 'Criterio no encontrado')
+  anotar(usuario, concurso.id, 'Criterio editado', `${cuerpo.nombre} · peso ${cuerpo.peso} %`)
   validarCriterio(cuerpo)
   Object.assign(criterio, { nombre: cuerpo.nombre.trim(), descripcion: cuerpo.descripcion || '', puntajeMaximo: Number(cuerpo.puntajeMaximo), peso: Number(cuerpo.peso) })
   return vistaCriterio(criterio)
@@ -816,9 +925,11 @@ ruta('GET', '/concursos/:id/asignaciones', ({ p, usuario }) => {
 
 ruta('PUT', '/concursos/:id/asignaciones', ({ p, cuerpo, usuario }) => {
   const concurso = concursoGestionable(p[0], usuario)
+  exigir(concurso.estado !== 'CLOSED', 'El concurso está cerrado: ya no se pueden cambiar los jurados')
   let asignadas = 0
   let quitadas = 0
   let bloqueadas = 0
+  const conflictos = []
   const separar = (par) => par.split(':').map(Number)
 
   for (const par of cuerpo.asignar ?? []) {
@@ -827,7 +938,10 @@ ruta('PUT', '/concursos/:id/asignaciones', ({ p, cuerpo, usuario }) => {
     exigir(proyecto && proyecto.concursoId === concurso.id, 'El trabajo no pertenece a este concurso')
     const jurado = usuarioDe(idJurado)
     exigir(jurado && jurado.rol === 'JUDGE' && jurado.activo, 'Jurado no válido')
-    if (!asignacionesDe(idProyecto).some((a) => a.juradoId === idJurado)) {
+    const conflicto = conflictoDeInteres(jurado, proyecto)
+    if (conflicto) {
+      conflictos.push(`${jurado.nombre} → ${proyecto.titulo} (${conflicto})`)
+    } else if (!asignacionesDe(idProyecto).some((a) => a.juradoId === idJurado)) {
       bd.asignaciones.push({ id: nuevoId(), proyectoId: idProyecto, juradoId: idJurado })
       asignadas += 1
     }
@@ -843,7 +957,8 @@ ruta('PUT', '/concursos/:id/asignaciones', ({ p, cuerpo, usuario }) => {
       quitadas += 1
     }
   }
-  return { asignadas, quitadas, bloqueadas }
+  if (asignadas + quitadas > 0) anotar(usuario, concurso.id, 'Jurados asignados', `${asignadas} asignación(es) nuevas, ${quitadas} quitada(s)`)
+  return { asignadas, quitadas, bloqueadas, conflictos }
 }, GESTION)
 
 // ----- Seguimiento de evaluaciones -----
@@ -916,10 +1031,9 @@ ruta('PUT', '/proyectos/:id/observacion', ({ p, cuerpo, usuario }) => {
 // ----- Resultados -----
 ruta('GET', '/resultados/:id', ({ p, usuario }) => {
   const concurso = concursoGestionable(p[0], usuario)
-  const filas = proyectosDe(concurso.id).map(filaRanking).sort((a, b) => b.promedio - a.promedio)
   return {
     concurso: vistaConcurso(concurso), concursos: concursosVisibles(usuario).map(vistaConcurso),
-    ranking: filas.map((fila, indice) => ({ ...fila, puesto: indice + 1 })), progreso: progreso(concurso.id),
+    ranking: rankingDe(concurso.id), progreso: progreso(concurso.id),
   }
 }, GESTION)
 
@@ -950,6 +1064,7 @@ ruta('GET', '/jurado/evaluaciones/:id', ({ p, usuario }) => datosEvaluacion(asig
 ruta('PUT', '/jurado/evaluaciones/:id/borrador', ({ p, cuerpo, usuario }) => {
   const asignacion = asignacionDelJurado(p[0], usuario)
   const proyecto = proyectoDe(asignacion.proyectoId)
+  exigirEvaluacionAbierta(proyecto)
   exigir(!bd.evaluaciones[asignacion.id]?.enviada, 'La evaluación ya fue enviada y no puede volver a borrador')
   const puntajes = limpiarPuntajes(cuerpo.puntajes)
   validarPuntajes(proyecto.concursoId, puntajes, false)
@@ -960,8 +1075,11 @@ ruta('PUT', '/jurado/evaluaciones/:id/borrador', ({ p, cuerpo, usuario }) => {
 ruta('POST', '/jurado/evaluaciones/:id/enviar', ({ p, cuerpo, usuario }) => {
   const asignacion = asignacionDelJurado(p[0], usuario)
   const proyecto = proyectoDe(asignacion.proyectoId)
+  exigirEvaluacionAbierta(proyecto)
+  exigir(!bd.evaluaciones[asignacion.id]?.enviada, 'Esta evaluación ya fue enviada y no se puede cambiar')
   const puntajes = limpiarPuntajes(cuerpo.puntajes)
   validarPuntajes(proyecto.concursoId, puntajes, true)
+  anotar(usuario, proyecto.concursoId, 'Evaluación enviada', `${codigoDe(proyecto.id)} ${proyecto.titulo} · ${puntajePonderado(proyecto.concursoId, puntajes)} %`)
   bd.evaluaciones[asignacion.id] = {
     puntajes, observaciones: (cuerpo.observaciones ?? '').trim(), enviada: true, fechaEnvio: new Date().toISOString(),
   }
@@ -1043,7 +1161,7 @@ ruta('GET', '/participante/resultados', ({ usuario }) => {
     const concurso = concursoDe(id)
     const publicado = concurso.estado === 'CLOSED'
     const ranking = publicado
-      ? proyectosDe(id).map(filaRanking).sort((a, b) => b.promedio - a.promedio).map((fila, indice) => ({ ...fila, puesto: indice + 1 }))
+      ? rankingDe(id)
       : []
     return {
       concurso: vistaConcurso(concurso), publicado, ranking,
@@ -1063,7 +1181,7 @@ function validarUsuario(cuerpo, idActual) {
   return correo
 }
 
-ruta('POST', '/administracion/usuarios', ({ cuerpo }) => {
+ruta('POST', '/administracion/usuarios', ({ cuerpo, usuario: quienCrea }) => {
   const correo = validarUsuario(cuerpo)
   exigir(cuerpo.clave && cuerpo.clave.length >= 8, 'Completa los datos; la contraseña requiere al menos 8 caracteres')
   const usuario = {
@@ -1071,6 +1189,7 @@ ruta('POST', '/administracion/usuarios', ({ cuerpo }) => {
     institucionId: cuerpo.institucionId ?? null, activo: cuerpo.activo !== false,
   }
   bd.usuarios.push(usuario)
+  anotar(quienCrea, null, 'Usuario creado', `${usuario.correo} · ${ROLES[usuario.rol]}`)
   return vistaUsuario(usuario)
 }, ['ADMIN'])
 
@@ -1085,6 +1204,7 @@ ruta('PUT', '/administracion/usuarios/:id', ({ p, cuerpo, usuario: quienEdita })
   exigir(!(usuario.rol === 'ADMIN' && (cuerpo.rol !== 'ADMIN' || cuerpo.activo === false) && administradores <= 1), 'Debe existir al menos un administrador activo')
   Object.assign(usuario, { nombre: cuerpo.nombre.trim(), correo, rol: cuerpo.rol, institucionId: cuerpo.institucionId ?? null, activo: cuerpo.activo !== false })
   if (cuerpo.clave) usuario.clave = cuerpo.clave
+  anotar(quienEdita, null, 'Usuario editado', `${usuario.correo} · ${ROLES[usuario.rol]}${usuario.activo ? '' : ' · desactivado'}${cuerpo.clave ? ' · contraseña cambiada' : ''}`)
   return vistaUsuario(usuario)
 }, ['ADMIN'])
 
@@ -1145,9 +1265,9 @@ export function archivoLocal(rutaCompleta, nombreSugerido) {
   const ranking = /^\/resultados\/(\d+)\/(excel|pdf)$/.exec(rutaCompleta)
   if (ranking) {
     const concurso = concursoDe(ranking[1])
-    const filas = proyectosDe(concurso.id).map(filaRanking).sort((a, b) => b.promedio - a.promedio)
+    const filas = rankingDe(concurso.id)
     contenido = ['Puesto;Proyecto;Participantes;Categoría;Evaluaciones;Promedio %;Estado',
-      ...filas.map((f, i) => `${i + 1};${f.titulo};${f.integrantes};${f.categoria};${f.evaluacionesEnviadas}/${f.juradosAsignados};${f.promedio};${f.estado}`)].join('\n')
+      ...filas.map((f) => `${f.puesto}º${f.empate ? ' (empate)' : ''};${f.titulo};${f.integrantes};${f.categoria};${f.evaluacionesEnviadas}/${f.juradosAsignados};${f.promedio};${f.estado}`)].join('\n')
     nombre = `ranking-${concurso.id}.csv`
   }
   return { blob: new Blob(['﻿' + contenido], { type: 'text/plain;charset=utf-8' }), nombre }

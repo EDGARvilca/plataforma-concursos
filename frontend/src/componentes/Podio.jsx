@@ -99,6 +99,8 @@ function Corona({ x, y }) {
 /** Un escalón: sombra, cara lateral, frente metálico, brillo, tapa, número y la placa con el proyecto. */
 function Escalon({ puesto, fila, altura, ids }) {
   const { lugar, x, metal, borde } = puesto
+  // El escalón da la posición en el dibujo; el número que se lee sale del ranking (dos empatados muestran el mismo)
+  const numero = fila?.puesto ?? lugar
   const y = PISO - altura
   const centroX = x + ANCHO / 2
   const centroNumero = y + altura * 0.52
@@ -110,7 +112,7 @@ function Escalon({ puesto, fila, altura, ids }) {
 
   return (
     <g>
-      <title>{vacio ? `${lugar}.º puesto: por definir` : `${lugar}.º puesto: ${fila.titulo}, ${formatearNumero(fila.promedio, 2)} puntos`}</title>
+      <title>{vacio ? `${lugar}.º puesto: por definir` : `${numero}.º puesto${fila.empate ? ' (empate)' : ''}: ${fila.titulo}, ${formatearNumero(fila.promedio, 2)} puntos`}</title>
 
       <ellipse cx={centroX + 12} cy={PISO + 6} rx={ANCHO * 0.62} ry={12} fill="#1c1a16" opacity=".28" filter={`url(#${ids.sombra})`} />
 
@@ -135,7 +137,7 @@ function Escalon({ puesto, fila, altura, ids }) {
           <circle cx={centroX} cy={centroNumero} r="32" fill="#1c1a16" fillOpacity={vacio ? 0.05 : 0.14} stroke="#fff" strokeOpacity=".45" strokeWidth="2" />
           <text x={centroX} y={centroNumero} textAnchor="middle" dominantBaseline="central" className="podio-numero"
                 fill={vacio ? '#b9ad94' : '#fffaf0'} filter={vacio ? undefined : `url(#${ids.sombraTexto})`}>
-            {lugar}
+            {numero}
           </text>
         </>
       )}
@@ -157,7 +159,7 @@ function Escalon({ puesto, fila, altura, ids }) {
         </text>
       </g>
 
-      {lugar === 1 && !vacio && <Corona x={centroX} y={yPlaca - 44} />}
+      {numero === 1 && !vacio && <Corona x={centroX} y={yPlaca - 44} />}
     </g>
   )
 }

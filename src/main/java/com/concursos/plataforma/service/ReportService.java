@@ -46,7 +46,7 @@ public class ReportService {
             for (int i = 0; i < ranking.size(); i++) {
                 RankingRow item = ranking.get(i);
                 Row row = sheet.createRow(rowIndex++);
-                row.createCell(0).setCellValue(i + 1);
+                row.createCell(0).setCellValue(item.positionLabel());
                 row.createCell(1).setCellValue(item.title());
                 row.createCell(2).setCellValue(item.participants());
                 row.createCell(3).setCellValue(item.category());
@@ -83,7 +83,7 @@ public class ReportService {
         }
         for (int i = 0; i < ranking.size(); i++) {
             RankingRow item = ranking.get(i);
-            table.addCell(new Phrase(String.valueOf(i + 1), bodyFont));
+            table.addCell(new Phrase(item.positionLabel(), bodyFont));
             table.addCell(new Phrase(item.title(), bodyFont));
             table.addCell(new Phrase(item.participants(), bodyFont));
             table.addCell(new Phrase(item.category(), bodyFont));

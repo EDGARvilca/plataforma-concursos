@@ -116,6 +116,7 @@ public class EvaluationService {
 
     /** Guarda la evaluación como borrador: acepta criterios incompletos y no la marca como enviada. */
     public void saveDraft(JudgeAssignment assignment, String comments, Map<Long, Double> values) {
+        ReglasDeFase.exigirEvaluacionAbierta(assignment.getSubmission().getCompetition().getStatus());
         Optional<Evaluation> existing = evaluations.findByAssignment(assignment);
         if (existing.isPresent() && existing.get().isSubmitted()) {
             throw new IllegalArgumentException("La evaluación ya fue enviada y no puede volver a borrador");
@@ -142,8 +143,14 @@ public class EvaluationService {
     }
 
     public void submit(JudgeAssignment assignment, String comments, Map<Long, Double> values) {
+        ReglasDeFase.exigirEvaluacionAbierta(assignment.getSubmission().getCompetition().getStatus());
+        Optional<Evaluation> existing = evaluations.findByAssignment(assignment);
+        // Una vez enviada, la nota queda fija: ni desde la pantalla ni llamando a la API directamente
+        if (existing.isPresent() && existing.get().isSubmitted()) {
+            throw new IllegalArgumentException("Esta evaluación ya fue enviada y no se puede cambiar");
+        }
         validateComplete(assignment, values);
-        Evaluation evaluation = evaluations.findByAssignment(assignment).orElseGet(() -> {
+        Evaluation evaluation = existing.orElseGet(() -> {
             Evaluation newEvaluation = new Evaluation();
             newEvaluation.setAssignment(assignment);
             return evaluations.save(newEvaluation);
@@ -269,15 +276,32 @@ public class EvaluationService {
         return feedback;
     }
 
+    /** Datos de un proyecto antes de ordenarlo: puntaje final y promedio de cada criterio para desempatar. */
+    private record Candidato(Submission submission, long enviadas, long asignados, double puntaje, double[] desempate) {
+    }
+
+    /**
+     * Ranking del concurso. Orden:
+     * 1. puntaje final (mayor primero);
+     * 2. si empatan, el promedio del criterio de mayor peso, luego el siguiente, y así;
+     * 3. si aun así son iguales, comparten el puesto (1º, 1º, 3º...). No se decide al azar.
+     * Los proyectos sin ninguna evaluación enviada van al final.
+     */
     @Transactional(readOnly = true)
     public List<RankingRow> ranking(Competition competition) {
         List<RubricCriterion> rubric = criteria.findByCompetitionOrderById(competition);
         double totalWeightRaw = rubric.stream().mapToDouble(RubricCriterion::getWeight).sum();
         final double totalWeight = totalWeightRaw <= 0 ? 1.0 : totalWeightRaw;
-        List<RankingRow> rows = new ArrayList<>();
+        // Criterios de mayor a menor peso (si pesan igual, en el orden en que se crearon)
+        List<RubricCriterion> porPeso = rubric.stream()
+                .sorted(Comparator.comparingDouble(RubricCriterion::getWeight).reversed()
+                        .thenComparing(RubricCriterion::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
 
+        List<Candidato> candidatos = new ArrayList<>();
         for (Submission submission : submissions.findByCompetitionOrderByIdDesc(competition)) {
             List<Double> totals = new ArrayList<>();
+            double[] sumasCriterio = new double[porPeso.size()];
             long submittedEvaluations = 0;
 
             List<JudgeAssignment> submissionAssignments = assignments.findBySubmission(submission);
@@ -297,20 +321,61 @@ public class EvaluationService {
                             * criterion.getWeight();
                 }
                 totals.add((weightedScore / totalWeight) * 100);
+                for (int c = 0; c < porPeso.size(); c++) {
+                    RubricCriterion criterion = porPeso.get(c);
+                    double score = scoreMap.getOrDefault(criterion.getId(), 0.0);
+                    sumasCriterio[c] += criterion.getMaxScore() > 0 ? score / criterion.getMaxScore() : 0;
+                }
             }
 
             double finalScore = totals.stream().mapToDouble(Double::doubleValue).average().orElse(0);
+            double[] desempate = new double[porPeso.size()];
+            for (int c = 0; c < desempate.length; c++) {
+                desempate[c] = submittedEvaluations == 0 ? 0 : redondear(sumasCriterio[c] / submittedEvaluations, 4);
+            }
+            candidatos.add(new Candidato(submission, submittedEvaluations, submissionAssignments.size(),
+                    redondear(finalScore, 2), desempate));
+        }
+
+        candidatos.sort(EvaluationService::compararPuesto);
+
+        List<RankingRow> rows = new ArrayList<>();
+        for (int i = 0; i < candidatos.size(); i++) {
+            Candidato actual = candidatos.get(i);
+            boolean igualAlAnterior = i > 0 && compararPuesto(candidatos.get(i - 1), actual) == 0;
+            boolean igualAlSiguiente = i + 1 < candidatos.size() && compararPuesto(actual, candidatos.get(i + 1)) == 0;
+            int puesto = igualAlAnterior ? rows.get(i - 1).position() : i + 1;
+            Submission submission = actual.submission();
             rows.add(new RankingRow(
                     submission.getId(),
                     submission.getTitle(),
                     submission.getParticipantNames(),
                     submission.getCategory() == null ? "Sin categoría" : submission.getCategory().getName(),
-                    submittedEvaluations,
-                    submissionAssignments.size(),
-                    Math.round(finalScore * 100.0) / 100.0));
+                    actual.enviadas(),
+                    actual.asignados(),
+                    actual.puntaje(),
+                    puesto,
+                    actual.enviadas() > 0 && (igualAlAnterior || igualAlSiguiente)));
         }
-
-        rows.sort(Comparator.comparingDouble(RankingRow::score).reversed());
         return rows;
+    }
+
+    /** Negativo si "a" va antes que "b". Cero significa empate total. */
+    private static int compararPuesto(Candidato a, Candidato b) {
+        boolean aEvaluado = a.enviadas() > 0;
+        boolean bEvaluado = b.enviadas() > 0;
+        if (aEvaluado != bEvaluado) return aEvaluado ? -1 : 1;
+        int porPuntaje = Double.compare(b.puntaje(), a.puntaje());
+        if (porPuntaje != 0) return porPuntaje;
+        for (int c = 0; c < a.desempate().length; c++) {
+            int porCriterio = Double.compare(b.desempate()[c], a.desempate()[c]);
+            if (porCriterio != 0) return porCriterio;
+        }
+        return 0;
+    }
+
+    private static double redondear(double valor, int decimales) {
+        double factor = Math.pow(10, decimales);
+        return Math.round(valor * factor) / factor;
     }
 }

@@ -20,9 +20,18 @@ import java.time.LocalDate;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+/**
+ * Datos de ejemplo (cuentas demo, concurso, proyectos) para desarrollo y presentaciones.
+ * Nunca se cargan en producción: ahí las claves serían públicas. El primer administrador
+ * de producción lo crea AdministradorInicial con variables de entorno.
+ */
 @Configuration
+@Profile("!prod")
+@ConditionalOnProperty(name = "app.datos-ejemplo", havingValue = "true", matchIfMissing = true)
 public class DataInitializer {
 
     @Bean
