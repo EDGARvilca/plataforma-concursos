@@ -50,7 +50,7 @@ public class ControladorParticipante {
                                 List<CategoriaVista> categorias, ProyectoVista existente) {
     }
 
-    public record DatosSeguimiento(ProyectoVista proyecto, int etapa, List<String> etapas,
+    public record DatosSeguimientoProyecto(ProyectoVista proyecto, int etapa, List<String> etapas,
                                    List<String> comentariosJurados, boolean puedeActualizar) {
     }
 
@@ -130,9 +130,9 @@ public class ControladorParticipante {
     }
 
     @GetMapping("/proyectos/{id}")
-    public DatosSeguimiento seguimiento(@PathVariable Long id, Authentication autenticacion) {
+    public DatosSeguimientoProyecto seguimiento(@PathVariable Long id, Authentication autenticacion) {
         Submission proyecto = participacion.getOwned(id, usuarioActual.require(autenticacion));
-        return new DatosSeguimiento(armador.proyecto(proyecto), etapaDe(proyecto), ETAPAS,
+        return new DatosSeguimientoProyecto(armador.proyecto(proyecto), etapaDe(proyecto), ETAPAS,
                 evaluaciones.feedbackFor(proyecto),
                 proyecto.getCompetition().getStatus() == CompetitionStatus.OPEN);
     }

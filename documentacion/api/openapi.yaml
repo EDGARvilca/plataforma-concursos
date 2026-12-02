@@ -1,0 +1,2575 @@
+openapi: 3.0.1
+info:
+  description: "API REST de la plataforma de gestión y evaluación de concursos. Usa\
+    \ sesión con cookie (JSESSIONID) y protección CSRF: las peticiones que cambian\
+    \ datos deben enviar la cabecera X-XSRF-TOKEN con el valor de la cookie XSRF-TOKEN."
+  title: API de Evalúa Concursos
+  version: 1.0.0
+servers:
+- description: Producción
+  url: https://concursos.cov.com.pe
+- description: Desarrollo local
+  url: http://localhost:8080
+security:
+- csrf: []
+  sesion: []
+paths:
+  /api/administracion/historial:
+    get:
+      operationId: historial_1
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RegistroVista"
+          description: OK
+      tags:
+      - controlador-administracion
+  /api/administracion/instituciones:
+    get:
+      operationId: instituciones
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InstitucionVista"
+          description: OK
+      tags:
+      - controlador-administracion
+    post:
+      operationId: crearInstitucion
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudInstitucion"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/InstitucionVista"
+          description: OK
+      tags:
+      - controlador-administracion
+  /api/administracion/instituciones/{id}:
+    put:
+      operationId: actualizarInstitucion
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudInstitucion"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/InstitucionVista"
+          description: OK
+      tags:
+      - controlador-administracion
+  /api/administracion/usuarios:
+    get:
+      operationId: usuarios
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UsuarioVista"
+          description: OK
+      tags:
+      - controlador-administracion
+    post:
+      operationId: crearUsuario
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudUsuario"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/UsuarioVista"
+          description: OK
+      tags:
+      - controlador-administracion
+  /api/administracion/usuarios/importar:
+    post:
+      operationId: importar
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                archivo:
+                  type: string
+                  format: binary
+              required:
+              - archivo
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResultadoImportacion"
+          description: OK
+      tags:
+      - controlador-administracion
+  /api/administracion/usuarios/invitar:
+    post:
+      operationId: invitar
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudInvitacionPersonal"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/UsuarioVista"
+          description: OK
+      tags:
+      - controlador-administracion
+  /api/administracion/usuarios/plantilla:
+    get:
+      operationId: plantilla
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: byte
+          description: OK
+      tags:
+      - controlador-administracion
+  /api/administracion/usuarios/{id}:
+    put:
+      operationId: actualizarUsuario
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudUsuario"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/UsuarioVista"
+          description: OK
+      tags:
+      - controlador-administracion
+  /api/administracion/usuarios/{id}/reenviar-invitacion:
+    post:
+      operationId: reenviarInvitacion
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/UsuarioVista"
+          description: OK
+      tags:
+      - controlador-administracion
+  /api/autenticacion/activacion:
+    get:
+      operationId: verActivacion
+      parameters:
+      - in: query
+        name: token
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DatosActivacion"
+          description: OK
+      tags:
+      - controlador-autenticacion
+  /api/autenticacion/activar:
+    post:
+      operationId: activar
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudActivacion"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+          description: OK
+      tags:
+      - controlador-autenticacion
+  /api/autenticacion/configuracion:
+    get:
+      operationId: configuracion
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  type: boolean
+          description: OK
+      tags:
+      - controlador-autenticacion
+  /api/autenticacion/confirmar-correo:
+    post:
+      operationId: confirmarCorreo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudToken"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  type: object
+          description: OK
+      tags:
+      - controlador-autenticacion
+  /api/autenticacion/iniciar:
+    post:
+      operationId: iniciarSesion
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudInicio"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/UsuarioVista"
+          description: OK
+      tags:
+      - controlador-autenticacion
+  /api/autenticacion/invitacion/{codigo}:
+    get:
+      operationId: verInvitacion
+      parameters:
+      - in: path
+        name: codigo
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/InvitacionPublica"
+          description: OK
+      tags:
+      - controlador-autenticacion
+  /api/autenticacion/olvide:
+    post:
+      operationId: olvideContrasena
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudOlvido"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+          description: OK
+      tags:
+      - controlador-autenticacion
+  /api/autenticacion/reenviar-confirmacion:
+    post:
+      operationId: reenviarConfirmacion
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudOlvido"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+          description: OK
+      tags:
+      - controlador-autenticacion
+  /api/autenticacion/restablecer:
+    post:
+      operationId: restablecer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudRestablecer"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+          description: OK
+      tags:
+      - controlador-autenticacion
+  /api/autenticacion/restablecer/validar:
+    get:
+      operationId: validarToken
+      parameters:
+      - in: query
+        name: token
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  type: boolean
+          description: OK
+      tags:
+      - controlador-autenticacion
+  /api/autenticacion/salir:
+    post:
+      operationId: cerrarSesion
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+          description: OK
+      tags:
+      - controlador-autenticacion
+  /api/autenticacion/unirse:
+    post:
+      operationId: unirse
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudUnirse"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+          description: OK
+      tags:
+      - controlador-autenticacion
+  /api/autenticacion/yo:
+    get:
+      operationId: usuarioActual
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/UsuarioVista"
+          description: OK
+      tags:
+      - controlador-autenticacion
+  /api/concursos:
+    get:
+      operationId: listar_1
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ConcursoVista"
+          description: OK
+      tags:
+      - controlador-concursos
+    post:
+      operationId: crear
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudConcurso"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ConcursoVista"
+          description: OK
+      tags:
+      - controlador-concursos
+  /api/concursos/{id}:
+    get:
+      operationId: detalle_2
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DetalleConcurso"
+          description: OK
+      tags:
+      - controlador-concursos
+    put:
+      operationId: actualizar_1
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudConcurso"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ConcursoVista"
+          description: OK
+      tags:
+      - controlador-concursos
+  /api/concursos/{id}/asignaciones:
+    get:
+      operationId: asignaciones_1
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DatosAsignacion"
+          description: OK
+      tags:
+      - controlador-concursos
+    put:
+      operationId: guardarAsignaciones
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudAsignaciones"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  type: object
+          description: OK
+      tags:
+      - controlador-concursos
+  /api/concursos/{id}/bases:
+    get:
+      operationId: descargarBases_1
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+          description: OK
+      tags:
+      - controlador-concursos
+    post:
+      operationId: subirBases
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                archivo:
+                  type: string
+                  format: binary
+              required:
+              - archivo
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ConcursoVista"
+          description: OK
+      tags:
+      - controlador-concursos
+  /api/concursos/{id}/categorias:
+    get:
+      operationId: categorias
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CategoriaVista"
+          description: OK
+      tags:
+      - controlador-concursos
+    post:
+      operationId: crearCategoria
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudCategoria"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/CategoriaVista"
+          description: OK
+      tags:
+      - controlador-concursos
+  /api/concursos/{id}/categorias/{categoriaId}:
+    put:
+      operationId: actualizarCategoria
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: categoriaId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudCategoria"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/CategoriaVista"
+          description: OK
+      tags:
+      - controlador-concursos
+  /api/concursos/{id}/estado:
+    put:
+      operationId: cambiarEstado
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudEstado"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ConcursoVista"
+          description: OK
+      tags:
+      - controlador-concursos
+  /api/concursos/{id}/evaluaciones:
+    get:
+      operationId: seguimiento_1
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DatosSeguimiento"
+          description: OK
+      tags:
+      - controlador-concursos
+  /api/concursos/{id}/historial:
+    get:
+      operationId: historial
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RegistroVista"
+          description: OK
+      tags:
+      - controlador-concursos
+  /api/concursos/{id}/invitacion:
+    get:
+      operationId: ver_1
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DatosInvitacion"
+          description: OK
+      tags:
+      - controlador-invitaciones
+    post:
+      operationId: generar
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudInvitacion"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DatosInvitacion"
+          description: OK
+      tags:
+      - controlador-invitaciones
+  /api/concursos/{id}/invitacion/condiciones:
+    put:
+      operationId: editarCondiciones
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudInvitacion"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DatosInvitacion"
+          description: OK
+      tags:
+      - controlador-invitaciones
+  /api/concursos/{id}/invitacion/desactivar:
+    put:
+      operationId: desactivar
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DatosInvitacion"
+          description: OK
+      tags:
+      - controlador-invitaciones
+  /api/concursos/{id}/invitacion/participantes:
+    post:
+      operationId: invitarParticipante
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudParticipante"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DatosInvitacion"
+          description: OK
+      tags:
+      - controlador-invitaciones
+  /api/concursos/{id}/invitacion/participantes/importar:
+    post:
+      operationId: importarParticipantes
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                archivo:
+                  type: string
+                  format: binary
+              required:
+              - archivo
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResultadoImportacion"
+          description: OK
+      tags:
+      - controlador-invitaciones
+  /api/concursos/{id}/invitacion/participantes/plantilla:
+    get:
+      operationId: plantillaParticipantes
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: byte
+          description: OK
+      tags:
+      - controlador-invitaciones
+  /api/concursos/{id}/invitacion/registrados/{usuarioId}/reenviar:
+    post:
+      operationId: reenviar
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: usuarioId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DatosInvitacion"
+          description: OK
+      tags:
+      - controlador-invitaciones
+  /api/concursos/{id}/invitacion/registrados/{usuarioId}/retirar:
+    put:
+      operationId: retirar
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: usuarioId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudRetiro"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DatosInvitacion"
+          description: OK
+      tags:
+      - controlador-invitaciones
+  /api/concursos/{id}/organizador:
+    put:
+      operationId: cambiarOrganizador
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudOrganizador"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ConcursoVista"
+          description: OK
+      tags:
+      - controlador-concursos
+  /api/concursos/{id}/rubrica:
+    get:
+      operationId: rubrica
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DatosRubrica"
+          description: OK
+      tags:
+      - controlador-concursos
+    post:
+      operationId: crearCriterio
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudCriterio"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/CriterioVista"
+          description: OK
+      tags:
+      - controlador-concursos
+  /api/concursos/{id}/rubrica/{criterioId}:
+    put:
+      operationId: actualizarCriterio
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: criterioId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudCriterio"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/CriterioVista"
+          description: OK
+      tags:
+      - controlador-concursos
+  /api/jurado/asignaciones:
+    get:
+      operationId: asignaciones
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResumenJurado"
+          description: OK
+      tags:
+      - controlador-jurado
+  /api/jurado/asignaciones/{id}:
+    get:
+      operationId: detalle_1
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DetalleAsignacion"
+          description: OK
+      tags:
+      - controlador-jurado
+  /api/jurado/asignaciones/{id}/archivo:
+    get:
+      operationId: descargarArchivo_2
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+          description: OK
+      tags:
+      - controlador-jurado
+  /api/jurado/evaluaciones/{id}:
+    get:
+      operationId: evaluacion
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DatosEvaluacion"
+          description: OK
+      tags:
+      - controlador-jurado
+  /api/jurado/evaluaciones/{id}/borrador:
+    put:
+      operationId: guardarBorrador
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudEvaluacion"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DatosEvaluacion"
+          description: OK
+      tags:
+      - controlador-jurado
+  /api/jurado/evaluaciones/{id}/enviar:
+    post:
+      operationId: enviar
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudEvaluacion"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DatosEvaluacion"
+          description: OK
+      tags:
+      - controlador-jurado
+  /api/panel:
+    get:
+      operationId: panel
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DatosPanel"
+          description: OK
+      tags:
+      - controlador-panel
+  /api/participante/codigo:
+    post:
+      operationId: agregarCodigo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudCodigo"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ConcursoVista"
+          description: OK
+      tags:
+      - controlador-participante
+  /api/participante/convocatorias/{id}/bases:
+    get:
+      operationId: descargarBases
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+          description: OK
+      tags:
+      - controlador-participante
+  /api/participante/inicio:
+    get:
+      operationId: inicio
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DatosInicio"
+          description: OK
+      tags:
+      - controlador-participante
+  /api/participante/observaciones:
+    get:
+      operationId: observaciones
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DatosObservaciones"
+          description: OK
+      tags:
+      - controlador-participante
+  /api/participante/proyectos/{id}:
+    get:
+      operationId: seguimiento
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DatosSeguimientoProyecto"
+          description: OK
+      tags:
+      - controlador-participante
+  /api/participante/proyectos/{id}/archivo:
+    get:
+      operationId: descargarArchivo_1
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+          description: OK
+      tags:
+      - controlador-participante
+    post:
+      operationId: actualizarArchivo
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                archivo:
+                  type: string
+                  format: binary
+              required:
+              - archivo
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProyectoVista"
+          description: OK
+      tags:
+      - controlador-participante
+  /api/participante/registro:
+    get:
+      operationId: datosRegistro
+      parameters:
+      - in: query
+        name: concursoId
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DatosRegistro"
+          description: OK
+      tags:
+      - controlador-participante
+    post:
+      operationId: registrar_1
+      parameters:
+      - in: query
+        name: concursoId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: categoriaId
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: titulo
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: resumen
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: integrantes
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      - in: query
+        name: institucionGrado
+        required: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                archivo:
+                  type: string
+                  format: binary
+              required:
+              - archivo
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProyectoVista"
+          description: OK
+      tags:
+      - controlador-participante
+  /api/participante/resultados:
+    get:
+      operationId: resultados
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ResultadoConcurso"
+          description: OK
+      tags:
+      - controlador-participante
+  /api/proyectos:
+    get:
+      operationId: listar
+      parameters:
+      - in: query
+        name: concursoId
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DatosListaProyectos"
+          description: OK
+      tags:
+      - controlador-proyectos
+    post:
+      operationId: registrar
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudProyecto"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProyectoVista"
+          description: OK
+      tags:
+      - controlador-proyectos
+  /api/proyectos/{id}:
+    get:
+      operationId: detalle
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DetalleProyecto"
+          description: OK
+      tags:
+      - controlador-proyectos
+    put:
+      operationId: actualizar
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudProyecto"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProyectoVista"
+          description: OK
+      tags:
+      - controlador-proyectos
+  /api/proyectos/{id}/archivo:
+    get:
+      operationId: descargarArchivo
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+          description: OK
+      tags:
+      - controlador-proyectos
+  /api/proyectos/{id}/observacion:
+    put:
+      operationId: guardarObservacion
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudObservacion"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProyectoVista"
+          description: OK
+      tags:
+      - controlador-proyectos
+  /api/resultados/{id}:
+    get:
+      operationId: ver
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DatosResultados"
+          description: OK
+      tags:
+      - controlador-resultados
+  /api/resultados/{id}/excel:
+    get:
+      operationId: exportarExcel
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: byte
+          description: OK
+      tags:
+      - controlador-resultados
+  /api/resultados/{id}/pdf:
+    get:
+      operationId: exportarPdf
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: byte
+          description: OK
+      tags:
+      - controlador-resultados
+components:
+  schemas:
+    ActividadVista:
+      type: object
+      properties:
+        fecha:
+          type: string
+          format: date-time
+        texto:
+          type: string
+    AsignacionVista:
+      type: object
+      properties:
+        categoria:
+          type: string
+        codigo:
+          type: string
+        concurso:
+          type: string
+        estado:
+          type: string
+        id:
+          type: integer
+          format: int64
+        proyecto:
+          type: string
+    CategoriaVista:
+      type: object
+      properties:
+        activa:
+          type: boolean
+        descripcion:
+          type: string
+        id:
+          type: integer
+          format: int64
+        nombre:
+          type: string
+    ConcursoVista:
+      type: object
+      properties:
+        condiciones:
+          type: string
+        cupoMaximo:
+          type: integer
+          format: int32
+        descripcion:
+          type: string
+        estado:
+          type: string
+        estadoEtiqueta:
+          type: string
+        fechaCierre:
+          type: string
+          format: date
+        fechaInicio:
+          type: string
+          format: date
+        id:
+          type: integer
+          format: int64
+        minimoJurados:
+          type: integer
+          format: int32
+        nombre:
+          type: string
+        nombreBases:
+          type: string
+        organizador:
+          type: string
+        organizadorId:
+          type: integer
+          format: int64
+        tieneBases:
+          type: boolean
+        tipo:
+          type: string
+    CriterioVista:
+      type: object
+      properties:
+        descripcion:
+          type: string
+        id:
+          type: integer
+          format: int64
+        nombre:
+          type: string
+        peso:
+          type: number
+          format: double
+        puntajeMaximo:
+          type: number
+          format: double
+    DatosActivacion:
+      type: object
+      properties:
+        correo:
+          type: string
+        nombre:
+          type: string
+        requiereApoderado:
+          type: boolean
+        rol:
+          type: string
+    DatosAsignacion:
+      type: object
+      properties:
+        asignados:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: integer
+              format: int64
+        concurso:
+          $ref: "#/components/schemas/ConcursoVista"
+        jurados:
+          type: array
+          items:
+            $ref: "#/components/schemas/UsuarioVista"
+        minimoJurados:
+          type: integer
+          format: int32
+        proyectos:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProyectoVista"
+    DatosEvaluacion:
+      type: object
+      properties:
+        asignacionId:
+          type: integer
+          format: int64
+        criterios:
+          type: array
+          items:
+            $ref: "#/components/schemas/CriterioVista"
+        estado:
+          type: string
+        observaciones:
+          type: string
+        proyecto:
+          $ref: "#/components/schemas/ProyectoVista"
+        puntajeFinal:
+          type: number
+          format: double
+        puntajes:
+          type: object
+          additionalProperties:
+            type: number
+            format: double
+    DatosInicio:
+      type: object
+      properties:
+        convocatoriasAbiertas:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConcursoVista"
+        etapas:
+          type: array
+          items:
+            type: string
+        proyectos:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProyectoConEtapa"
+    DatosInvitacion:
+      type: object
+      properties:
+        invitacion:
+          $ref: "#/components/schemas/InvitacionVista"
+        registrados:
+          type: array
+          items:
+            $ref: "#/components/schemas/InscritoVista"
+    DatosListaProyectos:
+      type: object
+      properties:
+        concursos:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConcursoVista"
+        proyectos:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProyectoVista"
+    DatosObservaciones:
+      type: object
+      properties:
+        comentariosJurados:
+          type: array
+          items:
+            type: string
+        proyecto:
+          $ref: "#/components/schemas/ProyectoVista"
+    DatosPanel:
+      type: object
+      properties:
+        actividad:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActividadVista"
+        cantidadInstituciones:
+          type: integer
+          format: int64
+        cantidadUsuarios:
+          type: integer
+          format: int64
+        concursoActivo:
+          $ref: "#/components/schemas/ConcursoVista"
+        estadisticas:
+          $ref: "#/components/schemas/EstadisticasVista"
+        progreso:
+          $ref: "#/components/schemas/ProgresoVista"
+        proyectosRecientes:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProyectoVista"
+    DatosRegistro:
+      type: object
+      properties:
+        categorias:
+          type: array
+          items:
+            $ref: "#/components/schemas/CategoriaVista"
+        convocatorias:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConcursoVista"
+        existente:
+          $ref: "#/components/schemas/ProyectoVista"
+        seleccionada:
+          $ref: "#/components/schemas/ConcursoVista"
+    DatosResultados:
+      type: object
+      properties:
+        concurso:
+          $ref: "#/components/schemas/ConcursoVista"
+        concursos:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConcursoVista"
+        progreso:
+          $ref: "#/components/schemas/ProgresoVista"
+        ranking:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilaRankingVista"
+    DatosRubrica:
+      type: object
+      properties:
+        criterios:
+          type: array
+          items:
+            $ref: "#/components/schemas/CriterioVista"
+        editable:
+          type: boolean
+        pesoTotal:
+          type: number
+          format: double
+        valida:
+          type: boolean
+    DatosSeguimiento:
+      type: object
+      properties:
+        concurso:
+          $ref: "#/components/schemas/ConcursoVista"
+        filas:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilaEvaluacionVista"
+        progreso:
+          $ref: "#/components/schemas/ProgresoVista"
+    DatosSeguimientoProyecto:
+      type: object
+      properties:
+        comentariosJurados:
+          type: array
+          items:
+            type: string
+        etapa:
+          type: integer
+          format: int32
+        etapas:
+          type: array
+          items:
+            type: string
+        proyecto:
+          $ref: "#/components/schemas/ProyectoVista"
+        puedeActualizar:
+          type: boolean
+    DetalleAsignacion:
+      type: object
+      properties:
+        estado:
+          type: string
+        id:
+          type: integer
+          format: int64
+        proyecto:
+          $ref: "#/components/schemas/ProyectoVista"
+    DetalleConcurso:
+      type: object
+      properties:
+        concurso:
+          $ref: "#/components/schemas/ConcursoVista"
+        lista:
+          $ref: "#/components/schemas/ListaVerificacionVista"
+        organizadores:
+          type: array
+          items:
+            $ref: "#/components/schemas/UsuarioVista"
+        progreso:
+          $ref: "#/components/schemas/ProgresoVista"
+    DetalleProyecto:
+      type: object
+      properties:
+        categorias:
+          type: array
+          items:
+            $ref: "#/components/schemas/CategoriaVista"
+        jurados:
+          type: array
+          items:
+            $ref: "#/components/schemas/JuradoAsignadoVista"
+        proyecto:
+          $ref: "#/components/schemas/ProyectoVista"
+    EstadisticasVista:
+      type: object
+      properties:
+        asignaciones:
+          type: integer
+          format: int64
+        avance:
+          type: number
+          format: double
+        concursos:
+          type: integer
+          format: int64
+        concursosActivos:
+          type: integer
+          format: int64
+        evaluacionesEnviadas:
+          type: integer
+          format: int64
+        jurados:
+          type: integer
+          format: int64
+        proyectos:
+          type: integer
+          format: int64
+    FilaConError:
+      type: object
+      properties:
+        correo:
+          type: string
+        fila:
+          type: integer
+          format: int32
+        motivo:
+          type: string
+    FilaEvaluacionVista:
+      type: object
+      properties:
+        categoria:
+          type: string
+        codigo:
+          type: string
+        estado:
+          type: string
+        fechaEnvio:
+          type: string
+          format: date-time
+        jurado:
+          type: string
+        proyecto:
+          type: string
+        puntaje:
+          type: number
+          format: double
+    FilaRankingVista:
+      type: object
+      properties:
+        categoria:
+          type: string
+        empate:
+          type: boolean
+        estado:
+          type: string
+        evaluacionesEnviadas:
+          type: integer
+          format: int64
+        integrantes:
+          type: string
+        juradosAsignados:
+          type: integer
+          format: int64
+        promedio:
+          type: number
+          format: double
+        proyectoId:
+          type: integer
+          format: int64
+        puesto:
+          type: integer
+          format: int32
+        titulo:
+          type: string
+    InscritoVista:
+      type: object
+      properties:
+        activo:
+          type: boolean
+        apoderado:
+          type: string
+        correo:
+          type: string
+        correoVerificado:
+          type: boolean
+        id:
+          type: integer
+          format: int64
+        invitacionId:
+          type: integer
+          format: int64
+        invitacionPendiente:
+          type: boolean
+        nombre:
+          type: string
+        registradoEn:
+          type: string
+          format: date-time
+        retirado:
+          type: boolean
+        tieneProyecto:
+          type: boolean
+    InstitucionVista:
+      type: object
+      properties:
+        activa:
+          type: boolean
+        ciudad:
+          type: string
+        id:
+          type: integer
+          format: int64
+        nombre:
+          type: string
+    InvitacionPublica:
+      type: object
+      properties:
+        codigo:
+          type: string
+        concurso:
+          type: string
+        descripcion:
+          type: string
+        dominio:
+          type: string
+        fechaCierre:
+          type: string
+          format: date
+        requiereApoderado:
+          type: boolean
+    InvitacionVista:
+      type: object
+      properties:
+        codigo:
+          type: string
+        creadaEn:
+          type: string
+          format: date-time
+        disponible:
+          type: boolean
+        dominio:
+          type: string
+        id:
+          type: integer
+          format: int64
+        maximoUsos:
+          type: integer
+          format: int32
+        motivo:
+          type: string
+        requiereApoderado:
+          type: boolean
+        usos:
+          type: integer
+          format: int32
+        venceEn:
+          type: string
+          format: date
+    JuradoAsignadoVista:
+      type: object
+      properties:
+        asignacionId:
+          type: integer
+          format: int64
+        estado:
+          type: string
+        jurado:
+          type: string
+    ListaVerificacionVista:
+      type: object
+      properties:
+        asignaciones:
+          type: integer
+          format: int32
+        categorias:
+          type: integer
+          format: int32
+        categoriasListas:
+          type: boolean
+        juradosListos:
+          type: boolean
+        minimoJurados:
+          type: integer
+          format: int32
+        pesoRubrica:
+          type: number
+          format: double
+        proyectos:
+          type: integer
+          format: int32
+        proyectosListos:
+          type: boolean
+        rubricaLista:
+          type: boolean
+    ProgresoVista:
+      type: object
+      properties:
+        asignaciones:
+          type: integer
+          format: int64
+        avance:
+          type: number
+          format: double
+        evaluacionesEnviadas:
+          type: integer
+          format: int64
+        pesoRubrica:
+          type: number
+          format: double
+        proyectos:
+          type: integer
+          format: int64
+    ProyectoConEtapa:
+      type: object
+      properties:
+        etapa:
+          type: integer
+          format: int32
+        proyecto:
+          $ref: "#/components/schemas/ProyectoVista"
+    ProyectoVista:
+      type: object
+      properties:
+        cantidadJurados:
+          type: integer
+          format: int32
+        categoria:
+          type: string
+        categoriaId:
+          type: integer
+          format: int64
+        codigo:
+          type: string
+        concurso:
+          type: string
+        concursoId:
+          type: integer
+          format: int64
+        estado:
+          type: string
+        fechaEnvio:
+          type: string
+          format: date-time
+        id:
+          type: integer
+          format: int64
+        institucionGrado:
+          type: string
+        integrantes:
+          type: string
+        nombreArchivo:
+          type: string
+        observacion:
+          type: string
+        resumen:
+          type: string
+        tieneArchivo:
+          type: boolean
+        titulo:
+          type: string
+    RegistroVista:
+      type: object
+      properties:
+        accion:
+          type: string
+        correo:
+          type: string
+        detalle:
+          type: string
+        momento:
+          type: string
+          format: date-time
+        usuario:
+          type: string
+    ResultadoConcurso:
+      type: object
+      properties:
+        concurso:
+          $ref: "#/components/schemas/ConcursoVista"
+        misProyectos:
+          type: array
+          items:
+            type: integer
+            format: int64
+        publicado:
+          type: boolean
+        ranking:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilaRankingVista"
+    ResultadoImportacion:
+      type: object
+      properties:
+        errores:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilaConError"
+        invitados:
+          type: integer
+          format: int32
+    ResumenJurado:
+      type: object
+      properties:
+        asignaciones:
+          type: array
+          items:
+            $ref: "#/components/schemas/AsignacionVista"
+        avance:
+          type: integer
+          format: int64
+        enviadas:
+          type: integer
+          format: int64
+        pendientes:
+          type: integer
+          format: int64
+        total:
+          type: integer
+          format: int32
+    SolicitudActivacion:
+      type: object
+      properties:
+        aceptaPrivacidad:
+          type: boolean
+        apoderado:
+          type: string
+        autorizaApoderado:
+          type: boolean
+        clave:
+          type: string
+        confirmacion:
+          type: string
+        token:
+          type: string
+      required:
+      - token
+    SolicitudAsignaciones:
+      type: object
+      properties:
+        asignar:
+          type: array
+          items:
+            type: string
+        quitar:
+          type: array
+          items:
+            type: string
+    SolicitudCategoria:
+      type: object
+      properties:
+        activa:
+          type: boolean
+        descripcion:
+          type: string
+        nombre:
+          type: string
+    SolicitudCodigo:
+      type: object
+      properties:
+        apoderado:
+          type: string
+        autorizaApoderado:
+          type: boolean
+        codigo:
+          type: string
+    SolicitudConcurso:
+      type: object
+      properties:
+        condiciones:
+          type: string
+          maxLength: 1500
+          minLength: 0
+        cupoMaximo:
+          type: integer
+          format: int32
+          minimum: 1
+        descripcion:
+          type: string
+          maxLength: 1500
+          minLength: 0
+        estado:
+          type: string
+          enum:
+          - DRAFT
+          - OPEN
+          - EVALUATION
+          - CLOSED
+        fechaCierre:
+          type: string
+          format: date
+        fechaInicio:
+          type: string
+          format: date
+        minimoJurados:
+          type: integer
+          format: int32
+          minimum: 1
+        nombre:
+          type: string
+          maxLength: 160
+          minLength: 0
+        tipo:
+          type: string
+          maxLength: 80
+          minLength: 0
+      required:
+      - nombre
+    SolicitudCriterio:
+      type: object
+      properties:
+        descripcion:
+          type: string
+        nombre:
+          type: string
+        peso:
+          type: number
+          format: double
+        puntajeMaximo:
+          type: number
+          format: double
+    SolicitudEstado:
+      type: object
+      properties:
+        estado:
+          type: string
+          enum:
+          - DRAFT
+          - OPEN
+          - EVALUATION
+          - CLOSED
+    SolicitudEvaluacion:
+      type: object
+      properties:
+        observaciones:
+          type: string
+        puntajes:
+          type: object
+          additionalProperties:
+            type: number
+            format: double
+    SolicitudInicio:
+      type: object
+      properties:
+        clave:
+          type: string
+        correo:
+          type: string
+      required:
+      - clave
+      - correo
+    SolicitudInstitucion:
+      type: object
+      properties:
+        activa:
+          type: boolean
+        ciudad:
+          type: string
+        nombre:
+          type: string
+    SolicitudInvitacion:
+      type: object
+      properties:
+        dominio:
+          type: string
+        maximoUsos:
+          type: integer
+          format: int32
+        requiereApoderado:
+          type: boolean
+        venceEn:
+          type: string
+          format: date
+    SolicitudInvitacionPersonal:
+      type: object
+      properties:
+        correo:
+          type: string
+        institucionId:
+          type: integer
+          format: int64
+        nombre:
+          type: string
+        rol:
+          type: string
+          enum:
+          - ADMIN
+          - ORGANIZER
+          - JUDGE
+          - PARTICIPANT
+    SolicitudObservacion:
+      type: object
+      properties:
+        observacion:
+          type: string
+    SolicitudOlvido:
+      type: object
+      properties:
+        correo:
+          type: string
+      required:
+      - correo
+    SolicitudOrganizador:
+      type: object
+      properties:
+        organizadorId:
+          type: integer
+          format: int64
+    SolicitudParticipante:
+      type: object
+      properties:
+        correo:
+          type: string
+        nombre:
+          type: string
+    SolicitudProyecto:
+      type: object
+      properties:
+        categoriaId:
+          type: integer
+          format: int64
+        concursoId:
+          type: integer
+          format: int64
+        institucionGrado:
+          type: string
+        integrantes:
+          type: array
+          items:
+            type: string
+        resumen:
+          type: string
+        titulo:
+          type: string
+    SolicitudRestablecer:
+      type: object
+      properties:
+        clave:
+          type: string
+        confirmacion:
+          type: string
+        token:
+          type: string
+      required:
+      - token
+    SolicitudRetiro:
+      type: object
+      properties:
+        retirarProyecto:
+          type: boolean
+    SolicitudToken:
+      type: object
+      properties:
+        token:
+          type: string
+      required:
+      - token
+    SolicitudUnirse:
+      type: object
+      properties:
+        aceptaPrivacidad:
+          type: boolean
+        apoderado:
+          type: string
+        autorizaApoderado:
+          type: boolean
+        clave:
+          type: string
+        codigo:
+          type: string
+        confirmacion:
+          type: string
+        correo:
+          type: string
+        nombre:
+          type: string
+      required:
+      - codigo
+    SolicitudUsuario:
+      type: object
+      properties:
+        activo:
+          type: boolean
+        clave:
+          type: string
+        correo:
+          type: string
+        institucionId:
+          type: integer
+          format: int64
+        nombre:
+          type: string
+        rol:
+          type: string
+          enum:
+          - ADMIN
+          - ORGANIZER
+          - JUDGE
+          - PARTICIPANT
+    UsuarioVista:
+      type: object
+      properties:
+        activo:
+          type: boolean
+        correo:
+          type: string
+        id:
+          type: integer
+          format: int64
+        institucion:
+          type: string
+        institucionId:
+          type: integer
+          format: int64
+        invitacionPendiente:
+          type: boolean
+        nombre:
+          type: string
+        rol:
+          type: string
+        rolEtiqueta:
+          type: string
+  securitySchemes:
+    csrf:
+      in: header
+      name: X-XSRF-TOKEN
+      type: apiKey
+    sesion:
+      in: cookie
+      name: JSESSIONID
+      type: apiKey

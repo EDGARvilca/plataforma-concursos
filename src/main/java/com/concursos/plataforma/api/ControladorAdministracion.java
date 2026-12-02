@@ -32,7 +32,7 @@ public class ControladorAdministracion {
     }
 
     /** Invitar por correo a jurados, organizadores o administradores: la contraseña la crea la propia persona. */
-    public record SolicitudInvitacion(String nombre, String correo, Role rol, Long institucionId) {
+    public record SolicitudInvitacionPersonal(String nombre, String correo, Role rol, Long institucionId) {
     }
 
     public record SolicitudInstitucion(String nombre, String ciudad, boolean activa) {
@@ -95,7 +95,7 @@ public class ControladorAdministracion {
     // ---------------- Invitaciones por correo ----------------
 
     @PostMapping("/usuarios/invitar")
-    public UsuarioVista invitar(@RequestBody SolicitudInvitacion solicitud, Authentication autenticacion) {
+    public UsuarioVista invitar(@RequestBody SolicitudInvitacionPersonal solicitud, Authentication autenticacion) {
         var admin = usuarioActual.require(autenticacion);
         var invitado = cuentasInvitadas.invitarPersonal(solicitud.nombre(), solicitud.correo(), solicitud.rol(), solicitud.institucionId(), admin);
         auditoria.registrar(admin, null, "Usuario invitado", invitado.getEmail() + " · " + invitado.getRole().getLabel());
