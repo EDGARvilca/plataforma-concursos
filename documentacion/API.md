@@ -262,7 +262,7 @@ Campos de los cuerpos JSON que reciben los servicios. Los nombres están en espa
 | `condiciones` | string | No |
 | `cupoMaximo` | integer (int32) | No |
 | `descripcion` | string | No |
-| `estado` | string — DRAFT | OPEN | EVALUATION | CLOSED | No |
+| `estado` | string: DRAFT, OPEN, EVALUATION, CLOSED | No |
 | `fechaCierre` | string (date) | No |
 | `fechaInicio` | string (date) | No |
 | `minimoJurados` | integer (int32) | No |
@@ -282,7 +282,7 @@ Campos de los cuerpos JSON que reciben los servicios. Los nombres están en espa
 
 | Campo | Tipo | Obligatorio |
 |---|---|---|
-| `estado` | string — DRAFT | OPEN | EVALUATION | CLOSED | No |
+| `estado` | string: DRAFT, OPEN, EVALUATION, CLOSED | No |
 
 ### SolicitudEvaluacion
 
@@ -322,7 +322,7 @@ Campos de los cuerpos JSON que reciben los servicios. Los nombres están en espa
 | `correo` | string | No |
 | `institucionId` | integer (int64) | No |
 | `nombre` | string | No |
-| `rol` | string — ADMIN | ORGANIZER | JUDGE | PARTICIPANT | No |
+| `rol` | string: ADMIN, ORGANIZER, JUDGE, PARTICIPANT | No |
 
 ### SolicitudObservacion
 
@@ -402,7 +402,7 @@ Campos de los cuerpos JSON que reciben los servicios. Los nombres están en espa
 | `correo` | string | No |
 | `institucionId` | integer (int64) | No |
 | `nombre` | string | No |
-| `rol` | string — ADMIN | ORGANIZER | JUDGE | PARTICIPANT | No |
+| `rol` | string: ADMIN, ORGANIZER, JUDGE, PARTICIPANT | No |
 
 ## 6. Ejemplos
 
