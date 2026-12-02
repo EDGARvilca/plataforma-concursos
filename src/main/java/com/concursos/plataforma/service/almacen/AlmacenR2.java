@@ -4,6 +4,7 @@ import java.io.InputStream;
 import java.net.URI;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.InputStreamResource;
@@ -32,6 +33,8 @@ public class AlmacenR2 implements AlmacenArchivos {
     private final S3Client cliente;
     private final String bucket;
 
+    /** Hay dos constructores (el otro es para pruebas): con @Autowired le digo a Spring que use este. */
+    @Autowired
     public AlmacenR2(@Value("${app.r2.cuenta}") String cuenta,
                      @Value("${app.r2.bucket}") String bucket,
                      @Value("${app.r2.clave-acceso}") String claveAcceso,
