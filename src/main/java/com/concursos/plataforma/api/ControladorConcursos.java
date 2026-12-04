@@ -31,6 +31,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -274,6 +275,21 @@ public class ControladorConcursos {
         Competition concurso = concursos.uploadBases(id, archivo, usuario);
         auditoria.registrar(usuario, id, "Bases publicadas", concurso.getBasesOriginalName());
         return Vistas.concurso(concurso);
+    }
+
+    // ---------------- Eliminar ----------------
+
+    public record SolicitudEliminar(String confirmacion) {
+    }
+
+    /** Solo borradores sin inscritos ni proyectos; hay que escribir el nombre del concurso para confirmar. */
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> eliminar(@PathVariable Long id, @RequestBody SolicitudEliminar solicitud,
+                                         Authentication autenticacion) {
+        AppUser usuario = usuarioActual.require(autenticacion);
+        Competition eliminado = concursos.delete(id, solicitud == null ? null : solicitud.confirmacion(), usuario);
+        auditoria.registrar(usuario, id, "Concurso eliminado", eliminado.getName());
+        return ResponseEntity.noContent().build();
     }
 
     // ---------------- Historial ----------------

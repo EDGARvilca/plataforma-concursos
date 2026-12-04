@@ -717,6 +717,34 @@
       }
     },
     "/api/concursos/{id}" : {
+      "delete" : {
+        "operationId" : "eliminar",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SolicitudEliminar"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "controlador-concursos" ]
+      },
       "get" : {
         "operationId" : "detalle_2",
         "parameters" : [ {
@@ -3443,6 +3471,14 @@
           "puntajeMaximo" : {
             "type" : "number",
             "format" : "double"
+          }
+        }
+      },
+      "SolicitudEliminar" : {
+        "type" : "object",
+        "properties" : {
+          "confirmacion" : {
+            "type" : "string"
           }
         }
       },

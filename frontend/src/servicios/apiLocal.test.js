@@ -160,3 +160,34 @@ describe('participantes invitados por el organizador en la versión sin servidor
     expect(convocatoriasAbiertas.map((c) => c.id)).toEqual([2])
   })
 })
+
+describe('eliminar un concurso creado por error en la versión sin servidor', () => {
+  beforeEach(() => restablecerDatos())
+
+  it('borra un borrador vacío con todo lo suyo, pero solo si escribes bien su nombre', async () => {
+    await comoOrganizador()
+    const concurso = await pedir('/concursos', 'POST', { nombre: 'Concurso por error', estado: 'DRAFT' })
+    await pedir(`/concursos/${concurso.id}/categorias`, 'POST', { nombre: 'General', descripcion: '', activa: true })
+    await pedir(`/concursos/${concurso.id}/rubrica`, 'POST', { nombre: 'Calidad', puntajeMaximo: 20, peso: 100 })
+
+    await expect(pedir(`/concursos/${concurso.id}`, 'DELETE', { confirmacion: 'Concurso' })).rejects.toThrow('escribe el nombre')
+    await pedir(`/concursos/${concurso.id}`, 'DELETE', { confirmacion: '  concurso POR error ' })
+
+    const concursos = await pedir('/concursos')
+    expect(concursos.some((c) => c.id === concurso.id)).toBe(false)
+    await entrar('admin@demo.pe', 'Admin123*')
+    const historial = await pedir('/administracion/historial')
+    expect(historial[0]).toMatchObject({ accion: 'Concurso eliminado', detalle: 'Concurso por error' })
+  })
+
+  it('no borra concursos que ya no son borrador ni borradores con proyectos', async () => {
+    await comoOrganizador()
+    // El concurso 2 de ejemplo está con inscripciones abiertas
+    const abierto = await pedir('/concursos/2')
+    await expect(pedir('/concursos/2', 'DELETE', { confirmacion: abierto.concurso.nombre })).rejects.toThrow('Solo se puede eliminar')
+
+    const borrador = await pedir('/concursos', 'POST', { nombre: 'Con proyecto', estado: 'DRAFT' })
+    await pedir('/proyectos', 'POST', { concursoId: borrador.id, titulo: 'Proyecto', integrantes: ['Ana'] })
+    await expect(pedir(`/concursos/${borrador.id}`, 'DELETE', { confirmacion: 'Con proyecto' })).rejects.toThrow('proyectos registrados')
+  })
+})

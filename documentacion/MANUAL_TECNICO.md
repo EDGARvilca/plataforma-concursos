@@ -276,8 +276,8 @@ npm run dev                     # http://localhost:5173 (redirige /api al puerto
 
 | Conjunto | Herramienta | Cantidad | Comando |
 |---|---|---|---|
-| Backend (unitarias e integración) | JUnit 5, Spring Boot Test, Spring Security Test | 68 | `./mvnw test` |
-| Frontend | Vitest | 11 | `cd frontend && npm test` |
+| Backend (unitarias e integración) | JUnit 5, Spring Boot Test, Spring Security Test | 74 | `./mvnw test` |
+| Frontend | Vitest | 13 | `cd frontend && npm test` |
 
 Pruebas destacadas:
 

@@ -7,7 +7,7 @@
 | Versión de la API | 1.0.0 |
 | Fecha | 1 de diciembre de 2026 |
 | Especificación | OpenAPI 3 — [`api/openapi.json`](api/openapi.json) · [`api/openapi.yaml`](api/openapi.yaml) |
-| Servicios documentados | 77 |
+| Servicios documentados | 78 |
 
 ## Contenido
 
@@ -125,6 +125,7 @@ Ruta base: `/api/concursos` · Rol: Administrador, organizador
 | `POST` | `/api/concursos` | Crea un concurso. | [`SolicitudConcurso`](#solicitudconcurso) |
 | `GET` | `/api/concursos/{id}` | Detalle de un concurso con su lista de verificación y avance. | — |
 | `PUT` | `/api/concursos/{id}` | Actualiza los datos de un concurso. | [`SolicitudConcurso`](#solicitudconcurso) |
+| `DELETE` | `/api/concursos/{id}` | Elimina un concurso creado por error: solo en Borrador, sin inscritos ni proyectos, y enviando su nombre en «confirmacion». Borra también categorías, rúbrica, códigos y bases. | [`SolicitudEliminar`](#solicitudeliminar) |
 | `GET` | `/api/concursos/{id}/asignaciones` | Proyectos, jurados disponibles y asignaciones actuales del concurso. | — |
 | `PUT` | `/api/concursos/{id}/asignaciones` | Asigna y quita jurados en bloque; informa los conflictos de interés detectados. | [`SolicitudAsignaciones`](#solicitudasignaciones) |
 | `GET` | `/api/concursos/{id}/bases` | Descarga el PDF de bases del concurso. | — |
@@ -277,6 +278,12 @@ Campos de los cuerpos JSON que reciben los servicios. Los nombres están en espa
 | `nombre` | string | No |
 | `peso` | number (double) | No |
 | `puntajeMaximo` | number (double) | No |
+
+### SolicitudEliminar
+
+| Campo | Tipo | Obligatorio |
+|---|---|---|
+| `confirmacion` | string | No |
 
 ### SolicitudEstado
 

@@ -769,6 +769,22 @@ ruta('POST', '/concursos/:id/bases', ({ p, formulario, usuario }) => {
   return vistaConcurso(concurso)
 }, GESTION)
 
+// Igual que CompetitionService.delete: solo borradores sin inscritos ni proyectos, escribiendo el nombre
+ruta('DELETE', '/concursos/:id', ({ p, cuerpo, usuario }) => {
+  const concurso = concursoGestionable(p[0], usuario)
+  exigir(concurso.estado === 'DRAFT', `Solo se puede eliminar un concurso en «Borrador» (ahora está «${NOMBRE_FASE[concurso.estado]}»). Si ya no lo vas a usar, ciérralo.`)
+  const escrito = String(cuerpo?.confirmacion ?? '').trim().toLowerCase()
+  exigir(escrito === concurso.nombre.trim().toLowerCase(), 'Para confirmar, escribe el nombre del concurso tal como aparece')
+  exigir(!bd.proyectos.some((pr) => pr.concursoId === concurso.id), 'El concurso ya tiene proyectos registrados: no se puede eliminar')
+  exigir(!bd.accesos.some((a) => a.concursoId === concurso.id), 'El concurso ya tiene participantes inscritos (o retirados): no se puede eliminar')
+  bd.invitaciones = bd.invitaciones.filter((i) => i.concursoId !== concurso.id)
+  bd.criterios = bd.criterios.filter((c) => c.concursoId !== concurso.id)
+  bd.categorias = bd.categorias.filter((c) => c.concursoId !== concurso.id)
+  bd.concursos = bd.concursos.filter((c) => c.id !== concurso.id)
+  anotar(usuario, concurso.id, 'Concurso eliminado', concurso.nombre)
+  return null
+}, GESTION)
+
 // ----- Categorías -----
 // ----- Código de invitación del concurso (organizador) -----
 function datosInvitacion(concurso) {

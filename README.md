@@ -120,8 +120,8 @@ En producción no existen cuentas de prueba: el primer administrador se crea con
 
 | Conjunto | Herramienta | Pruebas |
 |---|---|---|
-| Backend | JUnit 5, Spring Boot Test | 68 |
-| Frontend | Vitest | 11 |
+| Backend | JUnit 5, Spring Boot Test | 74 |
+| Frontend | Vitest | 13 |
 
 GitHub Actions ejecuta todas las pruebas en cada `push` a `main` y en cada *pull request*.
 

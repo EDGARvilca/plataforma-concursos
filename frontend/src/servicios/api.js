@@ -100,5 +100,6 @@ export const api = {
   enviar: (ruta, cuerpo) => pedir(ruta, { metodo: 'POST', cuerpo }),
   actualizar: (ruta, cuerpo) => pedir(ruta, { metodo: 'PUT', cuerpo }),
   subir: (ruta, formulario) => pedir(ruta, { metodo: 'POST', formulario }),
+  eliminar: (ruta, cuerpo) => pedir(ruta, { metodo: 'DELETE', cuerpo }),
   descargar,
 }

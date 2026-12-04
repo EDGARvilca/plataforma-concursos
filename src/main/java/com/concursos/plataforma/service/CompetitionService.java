@@ -11,7 +11,9 @@ import com.concursos.plataforma.model.JudgeAssignment;
 import com.concursos.plataforma.model.Role;
 import com.concursos.plataforma.model.RubricCriterion;
 import com.concursos.plataforma.model.Submission;
+import com.concursos.plataforma.repository.AccesoConcursoRepository;
 import com.concursos.plataforma.repository.AppUserRepository;
+import com.concursos.plataforma.repository.InvitacionConcursoRepository;
 import com.concursos.plataforma.repository.CategoryRepository;
 import com.concursos.plataforma.repository.CompetitionRepository;
 import com.concursos.plataforma.repository.EvaluationRepository;
@@ -26,6 +28,8 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
@@ -40,6 +44,8 @@ public class CompetitionService {
     private final JudgeAssignmentRepository assignments;
     private final EvaluationRepository evaluations;
     private final FileStorageService storage;
+    private final InvitacionConcursoRepository invitaciones;
+    private final AccesoConcursoRepository accesos;
 
     public CompetitionService(
             CompetitionRepository competitions,
@@ -49,7 +55,11 @@ public class CompetitionService {
             AppUserRepository users,
             JudgeAssignmentRepository assignments,
             EvaluationRepository evaluations,
-            FileStorageService storage) {
+            FileStorageService storage,
+            InvitacionConcursoRepository invitaciones,
+            AccesoConcursoRepository accesos) {
+        this.invitaciones = invitaciones;
+        this.accesos = accesos;
         this.competitions = competitions;
         this.categories = categories;
         this.criteria = criteria;
@@ -137,6 +147,43 @@ public class CompetitionService {
         competition.setBasesSize(stored.size());
         competition.setBasesUploadedAt(LocalDateTime.now());
         return competitions.save(competition);
+    }
+
+    /**
+     * Elimina un concurso creado por error. Pido que escriban su nombre para que no se borre con un clic
+     * equivocado, y solo lo permito en borrador y sin nadie inscrito ni proyectos: así no se pierde nada
+     * de nadie. Con él se van sus categorías, su rúbrica, sus códigos de inscripción y el archivo de bases.
+     * Devuelvo el concurso ya borrado para dejar su nombre en el historial.
+     */
+    public Competition delete(Long id, String confirmacion, AppUser user) {
+        Competition competition = getManageable(id, user);
+        ReglasDeFase.exigirEliminable(competition.getStatus());
+        if (confirmacion == null || !confirmacion.trim().equalsIgnoreCase(competition.getName().trim())) {
+            throw new IllegalArgumentException("Para confirmar, escribe el nombre del concurso tal como aparece");
+        }
+        if (!submissions.findByCompetitionOrderByIdDesc(competition).isEmpty()) {
+            throw new IllegalArgumentException("El concurso ya tiene proyectos registrados: no se puede eliminar");
+        }
+        if (!accesos.findByConcursoOrderByIdDesc(competition).isEmpty()) {
+            throw new IllegalArgumentException("El concurso ya tiene participantes inscritos (o retirados): no se puede eliminar");
+        }
+        invitaciones.deleteAll(invitaciones.findByConcurso(competition));
+        criteria.deleteAll(criteria.findByCompetitionOrderById(competition));
+        categories.deleteAll(categories.findByCompetitionOrderByName(competition));
+        String bases = competition.getBasesStoredName();
+        competitions.delete(competition);
+        // El archivo lo borro recién cuando la base confirmó el borrado: si algo falla, las bases siguen ahí
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    storage.deleteQuietly("bases", bases);
+                }
+            });
+        } else {
+            storage.deleteQuietly("bases", bases);
+        }
+        return competition;
     }
 
     /** Cambia el estado. Para pasar a "En evaluación" la rúbrica debe sumar 100 % (regla del wireframe WF07). */

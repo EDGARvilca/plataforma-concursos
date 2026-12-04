@@ -67,4 +67,15 @@ public final class ReglasDeFase {
             throw new IllegalArgumentException("El concurso está cerrado: ya no se pueden cambiar los jurados");
         }
     }
+
+    /**
+     * Un concurso solo se elimina mientras es borrador: es para los creados por error. Si ya pasó por
+     * inscripciones o evaluación, lo correcto es cerrarlo, así no se pierden notas ni historial.
+     */
+    public static void exigirEliminable(CompetitionStatus fase) {
+        if (fase != CompetitionStatus.DRAFT) {
+            throw new IllegalArgumentException("Solo se puede eliminar un concurso en «Borrador» (ahora está «"
+                    + fase.getLabel() + "»). Si ya no lo vas a usar, ciérralo.");
+        }
+    }
 }

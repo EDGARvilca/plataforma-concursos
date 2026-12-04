@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../servicios/api.js'
 import { useSesion } from '../../contexto/ContextoSesion.jsx'
 import Pagina from '../../componentes/Pagina.jsx'
@@ -34,6 +34,49 @@ function fasesPosibles(actual, esAdmin) {
   return siguientes
 }
 
+/**
+ * Zona para borrar un concurso creado por error. Solo sale en Borrador; igual el servidor revisa
+ * que no tenga inscritos ni proyectos. Pido escribir el nombre para que nadie lo borre de un clic.
+ */
+function EliminarConcurso({ concurso, alEliminar, alFallar }) {
+  const [confirmacion, setConfirmacion] = useState('')
+  const [enviando, setEnviando] = useState(false)
+  const coincide = confirmacion.trim().toLowerCase() === concurso.nombre.trim().toLowerCase()
+
+  async function eliminar(evento) {
+    evento.preventDefault()
+    setEnviando(true)
+    try {
+      await api.eliminar(`/concursos/${concurso.id}`, { confirmacion })
+      alEliminar()
+    } catch (fallo) {
+      alFallar(fallo.message)
+      setEnviando(false)
+    }
+  }
+
+  return (
+    <section className="card border-danger mt-3">
+      <div className="card-body">
+        <h2 className="h5 text-danger">Eliminar concurso</h2>
+        <p className="text-secondary small">
+          Úsalo solo si creaste el concurso por error. Se borran sus categorías, la rúbrica, los códigos de invitación
+          y las bases. Solo funciona mientras está en Borrador y no tiene inscritos ni proyectos. No se puede deshacer.
+        </p>
+        <form className="d-flex flex-wrap gap-2" onSubmit={eliminar}>
+          <input className="form-control" style={{ maxWidth: 420 }} value={confirmacion}
+                 onChange={(e) => setConfirmacion(e.target.value)}
+                 placeholder={`Escribe «${concurso.nombre}» para confirmar`}
+                 aria-label="Nombre del concurso para confirmar" />
+          <button className="btn btn-danger" type="submit" disabled={!coincide || enviando}>
+            {enviando ? 'Eliminando…' : 'Eliminar concurso'}
+          </button>
+        </form>
+      </div>
+    </section>
+  )
+}
+
 function ItemLista({ listo, texto }) {
   return (
     <li>
@@ -61,6 +104,7 @@ function Atajo({ para, etiqueta, valor, detalle }) {
 export default function ConfiguracionConcurso() {
   const { id } = useParams()
   const { usuario } = useSesion()
+  const navegar = useNavigate()
   const { datos, cargando, error, recargar } = useCarga(`/concursos/${id}`)
   const [mensaje, setMensaje] = useState({ tipo: 'exito', texto: '' })
   const [estadoNuevo, setEstadoNuevo] = useState('')
@@ -198,6 +242,12 @@ export default function ConfiguracionConcurso() {
             </div>
           </div>
         </section>
+      )}
+
+      {concurso.estado === 'DRAFT' && (
+        <EliminarConcurso concurso={concurso}
+                          alEliminar={() => navegar('/concursos', { replace: true })}
+                          alFallar={(texto) => setMensaje({ tipo: 'error', texto })} />
       )}
     </Pagina>
   )

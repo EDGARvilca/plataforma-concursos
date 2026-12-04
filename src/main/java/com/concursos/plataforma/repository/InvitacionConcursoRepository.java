@@ -23,4 +23,6 @@ public interface InvitacionConcursoRepository extends JpaRepository<InvitacionCo
     List<InvitacionConcurso> findByConcursoAndActivaTrue(Competition concurso);
 
     boolean existsByCodigo(String codigo);
+
+    List<InvitacionConcurso> findByConcurso(Competition concurso);
 }

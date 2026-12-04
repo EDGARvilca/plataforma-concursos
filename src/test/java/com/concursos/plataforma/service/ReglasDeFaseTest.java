@@ -47,4 +47,12 @@ class ReglasDeFaseTest {
         assertThatThrownBy(() -> ReglasDeFase.exigirFaseInicial(CLOSED)).hasMessageContaining("Un concurso nuevo");
         assertThatCode(() -> ReglasDeFase.exigirFaseInicial(null)).doesNotThrowAnyException();
     }
+
+    @Test
+    void soloUnBorradorSePuedeEliminar() {
+        assertThatCode(() -> ReglasDeFase.exigirEliminable(DRAFT)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> ReglasDeFase.exigirEliminable(OPEN)).hasMessageContaining("Solo se puede eliminar");
+        assertThatThrownBy(() -> ReglasDeFase.exigirEliminable(EVALUATION)).hasMessageContaining("Solo se puede eliminar");
+        assertThatThrownBy(() -> ReglasDeFase.exigirEliminable(CLOSED)).hasMessageContaining("ciérralo");
+    }
 }

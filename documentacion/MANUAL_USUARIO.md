@@ -163,6 +163,16 @@ En la lista de inscritos se puede reenviar una invitación o retirar a un partic
 2. Entrar a **Resultados** para ver el ranking y el podio.
 3. Exportar el ranking con **Excel** o **PDF**.
 
+### 6.8 Eliminar un concurso creado por error
+
+Solo el administrador o el organizador del concurso pueden hacerlo, y solo mientras el concurso está en **Borrador** y no tiene participantes inscritos ni proyectos.
+
+1. Abrir el concurso y bajar hasta la sección **Eliminar concurso** (solo aparece en Borrador).
+2. Escribir el nombre del concurso tal como aparece, para confirmar.
+3. Pulsar **Eliminar concurso**. Se borran también sus categorías, la rúbrica, los códigos de invitación y las bases. Queda anotado en el historial.
+
+No se puede deshacer. Si el concurso ya pasó a inscripciones o evaluación, lo correcto es llevarlo hasta **Cerrado**: así no se pierden notas ni historial.
+
 ## 7. Jurado
 
 ### 7.1 Ver los proyectos asignados
@@ -235,6 +245,7 @@ Las fases avanzan solo en este orden. Un concurso cerrado solo lo puede reabrir 
 | El sistema no asignó a un jurado | El jurado pertenece a la misma institución que el proyecto (conflicto de interés). |
 | ¿Cómo se calcula el puntaje? | Cada criterio se convierte a su peso; el puntaje del jurado va de 0 a 100 y el del proyecto es el promedio de los jurados que enviaron su evaluación. |
 | ¿Qué pasa si hay empate? | Gana el mejor promedio en el criterio de mayor peso, luego en el siguiente; si persiste, comparten el puesto. |
+| No me deja eliminar un concurso | Solo se eliminan concursos en Borrador, sin inscritos ni proyectos. Si ya avanzó de fase, se debe cerrar. |
 | No puedo subir mi archivo | Verificar que sea PDF, Word, PowerPoint, Excel o ZIP y que pese menos de 25 MB. |
 
 ## 11. Glosario
